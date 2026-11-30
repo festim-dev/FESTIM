@@ -118,7 +118,9 @@ For transient problems, an initial condition is required (see :ref:`Initial cond
 
 .. testcode:: temperature
 
-    my_heat_model.initial_condition = F.InitialTemperature(value=300, volume=my_volume)
+    my_heat_model.initial_conditions = [
+        F.InitialTemperature(value=300, volume=my_volume)
+    ]
     my_heat_model.settings = F.Settings(
         atol=1e-8, rtol=1e-10, final_time=10, stepsize=0.1
     )

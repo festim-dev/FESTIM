@@ -119,7 +119,7 @@ def test_dts_always_the_same():
         settings=F.Settings(
             atol=1, rtol=0.9999, transient=True, stepsize=dt, final_time=1
         ),
-        initial_condition=F.InitialTemperature(value=500, volume=test_subdomains[0]),
+        initial_conditions=[F.InitialTemperature(value=500, volume=test_subdomains[0])],
     )
 
     test_hydrogen_problem = F.HydrogenTransportProblem(
