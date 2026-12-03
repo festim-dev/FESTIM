@@ -1,5 +1,6 @@
 import ufl
 from dolfinx import fem
+from scifem import assemble_scalar
 
 from festim.exports.surface_quantity import SurfaceQuantity
 from festim.helpers import restrict
@@ -46,12 +47,27 @@ class AverageSurface(SurfaceQuantity):
         if subdomain_id is None:
             subdomain_id = self.surface.id
 
-        weight = self.coordinate_system.integration_weight(ds.ufl_domain())
-        self.value = self.assemble(
-            restrict(weight * u, restriction) * ds(subdomain_id),
-            entity_maps=entity_maps,
-        ) / self.assemble(
-            restrict(weight, restriction) * ds(subdomain_id),
-            entity_maps=entity_maps,
+        dependencies = (
+            ds,
+            entity_maps,
+            restriction,
+            subdomain_id,
+            self.coordinate_system,
         )
+
+        def build(integrand):
+            def _build():
+                weight = self.coordinate_system.integration_weight(ds.ufl_domain())
+                return fem.form(
+                    restrict(integrand(weight), restriction) * ds(subdomain_id),
+                    entity_maps=entity_maps,
+                )
+
+            return _build
+
+        total = self.compiled_form(
+            "total", build(lambda weight: weight * u), u, *dependencies
+        )
+        area = self.compiled_form("area", build(lambda weight: weight), *dependencies)
+        self.value = assemble_scalar(total) / assemble_scalar(area)
         self.data.append(self.value)

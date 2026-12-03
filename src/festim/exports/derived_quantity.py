@@ -1,12 +1,20 @@
 import csv
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 
 import ufl
 from dolfinx import fem
-from scifem import assemble_scalar
 
-# how many compiled forms a derived quantity keeps (one or two are used per step)
-_MAX_COMPILED_FORMS = 8
+
+def _dependency_key(dependency):
+    """Key comparing a form dependency by identity, except values (measures, ints,
+    strings, None), which are compared by equality, and lists or tuples, compared
+    element by element."""
+    if isinstance(dependency, list | tuple):
+        return tuple(_dependency_key(d) for d in dependency)
+    if dependency is None or isinstance(dependency, ufl.Measure | int | float | str):
+        return dependency
+    return id(dependency)
 
 
 class DerivedQuantity(ABC):
@@ -27,7 +35,6 @@ class DerivedQuantity(ABC):
         self.t = []
         self.data = []
         self._first_time_export = True
-        self._compiled_forms = {}
 
     @property
     @abstractmethod
@@ -38,32 +45,35 @@ class DerivedQuantity(ABC):
     def compute(self, *args, **kwargs):
         pass
 
-    def assemble(self, ufl_form: ufl.Form, entity_maps=None) -> float:
-        """Assembles ``ufl_form``, compiling it only the first time it is seen.
+    def compiled_form(
+        self, name: str, build: Callable[[], fem.Form], *dependencies
+    ) -> fem.Form:
+        """The compiled form ``name``, built with ``build`` only when it is first
+        needed or when one of its ``dependencies`` changed.
 
-        A derived quantity builds the same UFL form at every time step, from the same
-        solution, measure and coefficients, whose values are updated in place.
-        Compiling it (``fem.form``) costs far more than building and assembling it, so
-        compiled forms are kept. They are found by the UFL form itself: two UFL forms
-        are equal when they are made of the same functions, constants and measures,
-        so a form is compiled again as soon as one of these is replaced.
+        Compiling a form costs far more than assembling it, and a derived quantity is
+        computed at every exported time step with the same objects (the solution,
+        the measure, the diffusion coefficient...), whose values are updated in
+        place, like the coefficients of the variational formulation. Dependencies
+        are compared by identity, except measures, numbers and strings, compared by
+        value. They are kept alive with the form, so that their identities cannot
+        be reused by other objects.
 
         Args:
-            ufl_form: the form to assemble
-            entity_maps: entity maps relating parent mesh and submesh
+            name: name of the form, for quantities that assemble several forms
+            build: function returning the compiled form
+            dependencies: every object the form is built from
 
         Returns:
-            the assembled value
+            the compiled form
         """
-        key = (ufl_form, tuple(id(entity_map) for entity_map in entity_maps or []))
-        if key not in self._compiled_forms:
-            if len(self._compiled_forms) == _MAX_COMPILED_FORMS:
-                # forget the oldest one, in case a form changes at every step
-                del self._compiled_forms[next(iter(self._compiled_forms))]
-            compiled = fem.form(ufl_form, entity_maps=entity_maps)
-            # entity_maps is kept so that the ids in the key are not reused
-            self._compiled_forms[key] = (compiled, entity_maps)
-        return assemble_scalar(self._compiled_forms[key][0])
+        if not hasattr(self, "_compiled_forms"):
+            self._compiled_forms = {}
+        key = _dependency_key(dependencies)
+        cached = self._compiled_forms.get(name)
+        if cached is None or cached[0] != key:
+            self._compiled_forms[name] = (key, dependencies, build())
+        return self._compiled_forms[name][2]
 
     @property
     def filename(self):

@@ -1,14 +1,8 @@
 """Derived quantities compile their forms once, and still follow the values of the
 solution and of the temperature-dependent coefficients at every time step."""
 
-from mpi4py import MPI
-
 import numpy as np
 import pytest
-import ufl
-from dolfinx import fem
-from dolfinx.mesh import create_unit_square
-from scifem import assemble_scalar
 
 import festim as F
 
@@ -101,13 +95,11 @@ def _run(make_problem):
 def test_cached_forms_give_the_same_values_as_rebuilt_forms(make_problem, monkeypatch):
     cached = _run(make_problem)
 
-    # compile every form at every time step, as before
+    # rebuild every form at every time step, as before the cache existed
     monkeypatch.setattr(
         F.DerivedQuantity,
-        "assemble",
-        lambda self, ufl_form, entity_maps=None: assemble_scalar(
-            fem.form(ufl_form, entity_maps=entity_maps)
-        ),
+        "compiled_form",
+        lambda self, name, build, *dependencies: build(),
     )
     rebuilt = _run(make_problem)
 
@@ -125,51 +117,48 @@ def test_cached_forms_give_the_same_values_as_rebuilt_forms(make_problem, monkey
 @pytest.mark.parametrize(
     "make_problem", [_single_material_problem, _multi_material_problem]
 )
-def test_forms_are_compiled_once(make_problem):
+def test_forms_are_compiled_once(make_problem, monkeypatch):
+    builds = []
+    original = F.DerivedQuantity.compiled_form
+
+    def counting(self, name, build, *dependencies):
+        def counted_build():
+            builds.append((self.title, name))
+            return build()
+
+        return original(self, name, counted_build, *dependencies)
+
+    monkeypatch.setattr(F.DerivedQuantity, "compiled_form", counting)
     model = _run(make_problem)
 
     for export in model.exports:
         assert isinstance(export, CACHED_EXPORTS)
-        # 11 exported steps, but one compiled form per quantity (two for averages):
-        # a form compiled anew at every step would have filled the cache
-        expected = 2 if "Average" in export.title else 1
-        assert len(export._compiled_forms) == expected, export.title
+        names = [name for title, name in builds if title == export.title]
+        # one form per quantity (two for averages), however many time steps
+        assert len(names) == len(set(names)), export.title
+        assert len(names) == (2 if "Average" in export.title else 1), export.title
 
 
-class _Quantity(F.DerivedQuantity):
-    title = "test"
+def test_form_is_rebuilt_when_a_dependency_changes():
+    class Quantity(F.DerivedQuantity):
+        title = "test"
 
-    def compute(self):
-        pass
+        def compute(self):
+            pass
 
+    quantity = Quantity()
+    builds = []
 
-def test_form_is_compiled_again_when_a_coefficient_is_replaced():
-    mesh = create_unit_square(MPI.COMM_WORLD, 4, 4)
-    V = fem.functionspace(mesh, ("Lagrange", 1))
-    a, b = fem.Function(V), fem.Function(V)
-    a.x.array[:] = 2.0
-    b.x.array[:] = 3.0
-    quantity = _Quantity()
+    def build():
+        builds.append(1)
+        return object()
 
-    # the same coefficient, in a rebuilt expression: compiled once
-    assert np.isclose(quantity.assemble(a * ufl.dx), 2.0)
-    assert np.isclose(quantity.assemble(a * ufl.dx), 2.0)
-    assert len(quantity._compiled_forms) == 1
-    # its values are updated in place: same compiled form, new value
-    a.x.array[:] = 5.0
-    assert np.isclose(quantity.assemble(a * ufl.dx), 5.0)
-    assert len(quantity._compiled_forms) == 1
-    # another coefficient, or another measure: compiled again
-    assert np.isclose(quantity.assemble(b * ufl.dx), 3.0)
-    assert np.isclose(quantity.assemble(a * ufl.ds), 20.0)
-    assert len(quantity._compiled_forms) == 3
-
-
-def test_number_of_compiled_forms_is_bounded():
-    """A form that changes at every step must not pile up compiled forms."""
-    mesh = create_unit_square(MPI.COMM_WORLD, 2, 2)
-    quantity = _Quantity()
-    for i in range(20):
-        constant = fem.Constant(mesh, float(i))
-        assert np.isclose(quantity.assemble(constant * ufl.dx(domain=mesh)), i)
-    assert len(quantity._compiled_forms) == 8
+    a, b = object(), object()
+    first = quantity.compiled_form("form", build, a, [b], 1)
+    assert quantity.compiled_form("form", build, a, [b], 1) is first
+    assert len(builds) == 1
+    # a different object, a different list content, or a different value
+    quantity.compiled_form("form", build, object(), [b], 1)
+    quantity.compiled_form("form", build, a, [object()], 1)
+    quantity.compiled_form("form", build, a, [b], 2)
+    assert len(builds) == 4
