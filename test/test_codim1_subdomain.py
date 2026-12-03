@@ -6,7 +6,6 @@ import dolfinx
 import numpy as np
 import pytest
 import ufl
-from packaging.version import Version
 from scifem import assemble_scalar
 
 import festim as F
@@ -443,11 +442,7 @@ def test_manifold_gradient_uses_the_submesh_measure():
     )
     assert np.isclose(computed, reference, rtol=1e-10)
 
-    # ... and the parent facet measure would not have worked. DOLFINx 0.12 computes
-    # the tangential gradient of a submesh coefficient on the parent facet measure
-    # correctly, so that limitation (which motivated the choice) only exists before.
-    if Version(dolfinx.__version__) >= Version("0.12.0.dev0"):
-        return
+    # ... and the parent facet measure would not have worked
     wrong = dolfinx.fem.assemble_scalar(
         dolfinx.fem.form(
             ufl.inner(ufl.grad(g), ufl.grad(g)) * ds(2), entity_maps=[gamma.cell_map]

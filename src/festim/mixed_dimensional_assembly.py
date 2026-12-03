@@ -31,8 +31,6 @@ from dolfinx.fem.assemble import (
 from dolfinx.fem.bcs import bcs_by_block as _bcs_by_block
 from dolfinx.fem.petsc import _extract_function_spaces, apply_lifting, assign, set_bc
 
-from festim.helpers import cpp_object
-
 __all__ = [
     "custom_assemble_jacobian",
     "custom_assemble_residual",
@@ -94,13 +92,13 @@ def make_index_sets(a):
     """
     is0 = _cpp_la_petsc.create_index_sets(
         [
-            (cpp_object(_get_dofmap(V).index_map), _get_dofmap(V).index_map_bs)
+            (_get_dofmap(V).index_map, _get_dofmap(V).index_map_bs)
             for V in _extract_function_spaces(a, 0)
         ]
     )
     is1 = _cpp_la_petsc.create_index_sets(
         [
-            (cpp_object(_get_dofmap(V).index_map), _get_dofmap(V).index_map_bs)
+            (_get_dofmap(V).index_map, _get_dofmap(V).index_map_bs)
             for V in _extract_function_spaces(a, 1)
         ]
     )

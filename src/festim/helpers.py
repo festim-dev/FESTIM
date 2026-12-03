@@ -13,16 +13,6 @@ if TYPE_CHECKING:
     from festim.subdomain.volume_subdomain import VolumeSubdomain
 
 
-def cpp_object(obj):
-    """The C++ object behind a DOLFINx Python wrapper, or ``obj`` if it is one already.
-
-    Some DOLFINx attributes (``DofMap.index_map``, ``MeshTags.topology``) return the
-    C++ object in DOLFINx 0.10/0.11 but a Python wrapper in later versions, while the
-    C++ bindings (``dolfinx.cpp...``) only accept the C++ object.
-    """
-    return getattr(obj, "_cpp_object", obj)
-
-
 def spatial_coordinate(mesh):
     """Coordinates on an integration mesh, including a zero-dimensional submesh.
 
