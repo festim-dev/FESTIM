@@ -7,6 +7,7 @@ import ufl
 from dolfinx.cpp.fem import compute_integration_domains
 from scifem.mesh import compute_interface_data
 
+from festim.helpers import cpp_object
 from festim.material import SolubilityLaw
 from festim.subdomain.volume_subdomain import VolumeSubdomain
 
@@ -101,9 +102,8 @@ def compute_one_sided_interior_facet_data(
     topology = cell_tags.topology
     topology.create_connectivity(topology.dim - 1, topology.dim)
 
-    # MeshTags.topology is already the C++ object compute_integration_domains wants
     data = compute_integration_domains(
-        dolfinx.fem.IntegralType.interior_facet, topology, facets
+        dolfinx.fem.IntegralType.interior_facet, cpp_object(topology), facets
     ).reshape(-1, 4)
 
     # cell index -> volume subdomain id. MeshTags are not necessarily ordered by cell,
