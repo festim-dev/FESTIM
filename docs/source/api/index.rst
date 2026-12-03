@@ -82,3 +82,6 @@ API reference
 .. automodule:: festim.trap
     :members:
     :show-inheritance:
+
+.. automodule:: festim.solvers
+    :members:
