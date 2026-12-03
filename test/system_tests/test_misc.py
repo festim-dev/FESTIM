@@ -153,6 +153,73 @@ def test_petsc_options_removed_when_solver_is_deleted():
     assert not opts.hasName(f"{prefix}pc_type")
 
 
+@pytest.mark.parametrize(
+    "petsc_options",
+    [
+        {"ksp_type": "gmres", "pc_type": "ilu"},
+        {"ksp_type": "cg", "pc_type": "icc"},
+    ],
+)
+def test_incomplete_factorisations_do_not_need_a_solver_type(petsc_options):
+    """The default factorisation package (MUMPS) belongs to the default LU: asking
+    for ILU or ICC alone must not fail with 'MatSolverType mumps does not support
+    factorization type ILU'."""
+    if MPI.COMM_WORLD.size > 1:
+        pytest.skip("PETSc's ILU and ICC are serial")
+    reference = _1d_model(None)
+    reference.initialise()
+    reference.run()
+    model = _1d_model(petsc_options)
+    model.initialise()
+    model.run()
+
+    assert model.solver.solver.getKSP().getPC().getType() == petsc_options["pc_type"]
+    assert np.allclose(model.u.x.array, reference.u.x.array, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    "petsc_options, expected",
+    [
+        (None, True),
+        ({"pc_type": "lu"}, True),
+        ({"pc_type": "cholesky"}, True),
+        ({"ksp_type": "gmres"}, True),
+        ({"pc_type": "ilu"}, False),
+        ({"pc_type": "hypre"}, False),
+        ({"pc_type": "ilu", "pc_factor_mat_solver_type": "petsc"}, True),
+    ],
+)
+def test_default_factor_solver_type_only_kept_for_direct_solves(
+    petsc_options, expected
+):
+    model = _1d_model(petsc_options)
+    options = model.get_petsc_options()
+    assert ("pc_factor_mat_solver_type" in options) == expected
+    if petsc_options and "pc_factor_mat_solver_type" in petsc_options:
+        assert options["pc_factor_mat_solver_type"] == "petsc"
+
+
+def test_options_still_applied_after_a_failed_solver_setup():
+    """A solver whose setup fails must not leave its options prefix pushed on the
+    global options database, which would make every later problem in the same
+    process silently ignore its options."""
+    if not PETSc.Sys().hasExternalPackage("mumps"):
+        pytest.skip("needs MUMPS to build an invalid option combination")
+    broken = _1d_model({"pc_type": "ilu", "pc_factor_mat_solver_type": "mumps"})
+    with pytest.raises(PETSc.Error):
+        broken.initialise()
+
+    model = _1d_model(_bjacobi_options("jacobi"))
+    model.initialise()
+    model.run()
+
+    assert _sub_pc_types(model) == {"jacobi"}
+    opts = PETSc.Options()
+    opts["festim_test_probe"] = 1
+    assert opts.hasName("festim_test_probe"), "an options prefix is still pushed"
+    del opts["festim_test_probe"]
+
+
 def test_D_global_on_2d_mesh():
     """Test that the D_global is defined correctly on a 2D mesh with two different
     materials.

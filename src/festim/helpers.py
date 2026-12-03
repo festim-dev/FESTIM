@@ -1,6 +1,7 @@
 import itertools
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from mpi4py import MPI
@@ -591,14 +592,15 @@ def _delete_petsc_options(prefix: str, keys: list[str]):
 def keep_petsc_options(solver, petsc_options: dict[str, Any]):
     """Keep ``petsc_options`` in the PETSc options database while ``solver`` lives.
 
-    ``dolfinx.fem.petsc.NonlinearProblem`` removes its options from the global
-    database right after ``SNESSetFromOptions``. PETSc reads nested options such as
-    ``sub_pc_type`` (bjacobi/ASM), ``fieldsplit_*`` or ``mg_levels_*`` later, when
-    the preconditioner is set up during the first solve, so they would otherwise be
-    silently ignored. The options are put back under the solver's own prefix, which
-    is unique per FESTIM solver (see :func:`unique_solver_prefix`) so they cannot
-    leak into another problem, and removed when the solver is garbage collected
-    (https://gitlab.com/petsc/petsc/-/issues/1201).
+    PETSc reads nested options such as ``sub_pc_type`` (bjacobi/ASM),
+    ``fieldsplit_*`` or ``mg_levels_*`` only when the preconditioner is set up during
+    the first solve, not in ``SNESSetFromOptions``, so the options must still be in
+    the database then. They are (re)set under the solver's prefix, which is unique
+    per FESTIM solver (see :func:`unique_solver_prefix`) so they cannot leak into
+    another problem, and removed when the solver is garbage collected
+    (https://gitlab.com/petsc/petsc/-/issues/1201). ``NonlinearProblem`` does not
+    remove them itself: its clean-up runs while its prefix is pushed, and deleting
+    an option does not apply pushed prefixes.
 
     Args:
         solver: the ``dolfinx.fem.petsc.NonlinearProblem`` built with
@@ -612,3 +614,36 @@ def keep_petsc_options(solver, petsc_options: dict[str, Any]):
     # Also runs at interpreter exit (before PETSc is finalized), so PETSc does not
     # report the options as unused.
     weakref.finalize(solver, _delete_petsc_options, prefix, list(petsc_options.keys()))
+
+
+def _stored_name(opts, name: str) -> str:
+    """The full name PETSc stores option ``name`` under, given the prefixes currently
+    pushed on the options database (setting an option applies them, looking one up
+    or deleting it does not)."""
+    opts[name] = 1
+    stored = next(key for key in opts.getAll() if key.endswith(name))
+    del opts[stored]
+    return stored
+
+
+@contextmanager
+def restore_options_prefix_on_error() -> Iterator[None]:
+    """Undo an options prefix left pushed by a solver that failed during setup.
+
+    ``dolfinx.fem.petsc.NonlinearProblem`` pushes its options prefix on the global
+    PETSc options database, sets the options, calls ``SNESSetFromOptions`` and pops
+    the prefix. If ``SNESSetFromOptions`` raises (for instance on an invalid option
+    combination), the prefix is never popped, and every solver created afterwards in
+    the same process stores its options under the wrong prefix and silently ignores
+    them. Where a probe option gets stored, before and after the failure, shows
+    whether a prefix was left behind, so it is only popped if one was.
+    """
+    opts = PETSc.Options()
+    probe = "festim_options_prefix_probe"
+    before = _stored_name(opts, probe)
+    try:
+        yield
+    except Exception:
+        if _stored_name(opts, probe) != before:
+            opts.prefixPop()
+        raise

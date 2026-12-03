@@ -224,14 +224,25 @@ class ProblemBase:
         """Gets the PETSc options to pass to the NewtonProblem solver. Default options
         are updated with user-provided options, if any.
 
+        The default factorisation package (``pc_factor_mat_solver_type``, MUMPS when
+        available) belongs to the default LU preconditioner: it is dropped when the
+        user chooses another ``pc_type`` without setting it, since MUMPS cannot
+        compute ILU or ICC factorisations.
+
         Returns:
             the petsc options to pass to the NewtonProblem solver.
         """
         petsc_options = get_default_petsc_options()
+        user_options = self.petsc_options or {}
+
+        if (
+            user_options.get("pc_type", "lu") not in _DIRECT_PC_TYPES
+            and "pc_factor_mat_solver_type" not in user_options
+        ):
+            del petsc_options["pc_factor_mat_solver_type"]
 
         # Update default PETSc options with user-provided options, if any
-        if self.petsc_options:
-            petsc_options.update(self.petsc_options)
+        petsc_options.update(user_options)
 
         if self.petsc_options:
             if (
@@ -264,13 +275,14 @@ class ProblemBase:
         from dolfinx.fem.petsc import NonlinearProblem
 
         petsc_options = self.get_petsc_options()
-        self.solver = NonlinearProblem(
-            self.formulation,
-            self.u,
-            bcs=self.bc_forms,
-            petsc_options=petsc_options,
-            petsc_options_prefix=F.helpers.unique_solver_prefix(),
-        )
+        with F.helpers.restore_options_prefix_on_error():
+            self.solver = NonlinearProblem(
+                self.formulation,
+                self.u,
+                bcs=self.bc_forms,
+                petsc_options=petsc_options,
+                petsc_options_prefix=F.helpers.unique_solver_prefix(),
+            )
         F.helpers.keep_petsc_options(self.solver, petsc_options)
 
         self.solver.solver.setMonitor(F.helpers.SnesMonitor)
@@ -372,6 +384,10 @@ _DEFAULT_PETSC_OPTS = {
     "snes_error_if_not_converged": True,
     "ksp_error_if_not_converged": True,
 }
+
+
+# preconditioners for which the default factorisation package is kept
+_DIRECT_PC_TYPES = ("lu", "cholesky")
 
 
 def get_default_petsc_options():
