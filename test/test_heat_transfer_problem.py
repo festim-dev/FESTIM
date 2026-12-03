@@ -189,9 +189,9 @@ def test_heat_transfer_transient(tmpdir):
         vol,
     ]
     # NOTE: it's good to check that without the IC the solution is not the exact one
-    my_problem.initial_condition = F.InitialTemperature(
-        lambda x: exact_solution(x, 0), volume=vol
-    )
+    my_problem.initial_conditions = [
+        F.InitialTemperature(lambda x: exact_solution(x, 0), volume=vol)
+    ]
 
     my_problem.boundary_conditions = [
         F.FixedTemperatureBC(subdomain=left, value=exact_solution),
@@ -314,9 +314,9 @@ def test_sympify(tmpdir):
     my_problem.subdomains = [left, right, vol]
 
     # NOTE: it's good to check that without the IC the solution is not the exact one
-    my_problem.initial_condition = F.InitialTemperature(
-        lambda x: exact_solution(x, 0), volume=vol
-    )
+    my_problem.initial_conditions = [
+        F.InitialTemperature(lambda x: exact_solution(x, 0), volume=vol)
+    ]
 
     my_problem.boundary_conditions = [
         F.FixedTemperatureBC(subdomain=left, value=exact_solution),
@@ -519,9 +519,9 @@ def test_initial_condition():
 
     my_problem.settings = F.Settings(atol=1e-10, rtol=1e-10, transient=False)
 
-    my_problem.initial_condition = F.InitialTemperature(
-        value=100, volume=volume_subdomain
-    )
+    my_problem.initial_conditions = [
+        F.InitialTemperature(value=100, volume=volume_subdomain)
+    ]
 
     with pytest.raises(
         ValueError,
@@ -709,4 +709,170 @@ def test_export_times_on_steady_state_problem_raises():
     )
 
     with pytest.raises(ValueError, match="steady state"):
+        my_problem.initialise()
+
+
+def _two_material_heat_problem():
+    """A transient 1D heat transfer problem with two volume subdomains, [0, 1] and
+    [1, 2], and insulated boundaries."""
+    mat_a = F.Material(D_0=1, E_D=0, thermal_conductivity=1, density=1, heat_capacity=1)
+    mat_b = F.Material(D_0=1, E_D=0, thermal_conductivity=2, density=1, heat_capacity=1)
+    vol_a = F.VolumeSubdomain1D(id=1, borders=[0, 1], material=mat_a)
+    vol_b = F.VolumeSubdomain1D(id=2, borders=[1, 2], material=mat_b)
+    left = F.SurfaceSubdomain1D(id=3, x=0)
+    right = F.SurfaceSubdomain1D(id=4, x=2)
+
+    my_problem = F.HeatTransferProblem(
+        mesh=F.Mesh1D(vertices=np.linspace(0, 2, 41)),
+        subdomains=[vol_a, vol_b, left, right],
+        boundary_conditions=[
+            F.HeatFluxBC(subdomain=left, value=0),
+            F.HeatFluxBC(subdomain=right, value=0),
+        ],
+        settings=F.Settings(atol=1e-10, rtol=1e-10, final_time=1, stepsize=0.1),
+    )
+    return my_problem, vol_a, vol_b
+
+
+@pytest.mark.parametrize(
+    "value_a, value_b, expected_a, expected_b",
+    [
+        (300, 600, lambda x: 300 + 0 * x, lambda x: 600 + 0 * x),
+        (
+            lambda x: 300 + 10 * x[0],
+            lambda x: 600 - 20 * x[0],
+            lambda x: 300 + 10 * x,
+            lambda x: 600 - 20 * x,
+        ),
+    ],
+)
+def test_initial_conditions_per_volume(value_a, value_b, expected_a, expected_b):
+    """Test that each initial temperature is applied on its own volume subdomain
+    only (see issue #1217)."""
+    my_problem, vol_a, vol_b = _two_material_heat_problem()
+    my_problem.initial_conditions = [
+        F.InitialTemperature(value=value_a, volume=vol_a),
+        F.InitialTemperature(value=value_b, volume=vol_b),
+    ]
+
+    my_problem.initialise()
+
+    x = my_problem.function_space.tabulate_dof_coordinates()[:, 0]
+    T = my_problem.u_n.x.array
+    in_a = x < 1 - 1e-10
+    in_b = x > 1 + 1e-10
+    assert np.allclose(T[in_a], expected_a(x[in_a]))
+    assert np.allclose(T[in_b], expected_b(x[in_b]))
+    # the interface node is shared, it holds the value of the last condition
+    at_interface = np.isclose(x, 1)
+    assert np.allclose(T[at_interface], expected_b(x[at_interface]))
+
+
+def test_initial_conditions_on_part_of_the_domain():
+    """Test that the temperature is zero on volume subdomains without an initial
+    condition."""
+    my_problem, _, vol_b = _two_material_heat_problem()
+    my_problem.initial_conditions = [F.InitialTemperature(value=600, volume=vol_b)]
+
+    my_problem.initialise()
+
+    x = my_problem.function_space.tabulate_dof_coordinates()[:, 0]
+    T = my_problem.u_n.x.array
+    assert np.allclose(T[x < 1 - 1e-10], 0)
+    assert np.allclose(T[x >= 1], 600)
+
+
+def test_initial_conditions_from_function():
+    """Test that a fem.Function initial temperature is only applied on the cells of
+    its volume subdomain."""
+    my_problem, vol_a, _ = _two_material_heat_problem()
+    V = fem.functionspace(my_problem.mesh.mesh, ("Lagrange", 1))
+    T_ini = fem.Function(V)
+    T_ini.x.array[:] = 450
+
+    my_problem.initial_conditions = [F.InitialTemperature(value=T_ini, volume=vol_a)]
+    my_problem.initialise()
+
+    x = my_problem.function_space.tabulate_dof_coordinates()[:, 0]
+    T = my_problem.u_n.x.array
+    assert np.allclose(T[x <= 1], 450)
+    assert np.allclose(T[x > 1 + 1e-10], 0)
+
+
+def test_initial_conditions_multi_material_run():
+    """Test that a two-material transient problem runs from per-volume initial
+    temperatures and conserves energy with insulated boundaries."""
+    my_problem, vol_a, vol_b = _two_material_heat_problem()
+    my_problem.initial_conditions = [
+        F.InitialTemperature(value=300, volume=vol_a),
+        F.InitialTemperature(value=600, volume=vol_b),
+    ]
+    my_problem.initialise()
+
+    def energy(u):
+        return fem.assemble_scalar(fem.form(u * my_problem.dx))
+
+    initial_energy = energy(my_problem.u_n)
+    my_problem.run()
+
+    assert my_problem.u.x.array.min() > 299
+    assert my_problem.u.x.array.max() < 601
+    assert np.isclose(energy(my_problem.u), initial_energy)
+
+
+def test_initial_condition_is_deprecated():
+    """Test that the initial_condition attribute and argument still work and raise a
+    DeprecationWarning."""
+    my_problem, vol_a, _ = _two_material_heat_problem()
+    ic = F.InitialTemperature(value=300, volume=vol_a)
+
+    with pytest.warns(DeprecationWarning, match="initial_conditions"):
+        my_problem.initial_condition = ic
+    assert my_problem.initial_conditions == [ic]
+
+    with pytest.warns(DeprecationWarning, match="initial_conditions"):
+        assert my_problem.initial_condition is ic
+
+    with pytest.warns(DeprecationWarning, match="initial_conditions"):
+        other_problem = F.HeatTransferProblem(initial_condition=ic)
+    assert other_problem.initial_conditions == [ic]
+
+
+def test_initial_condition_and_initial_conditions_raise_error():
+    """Test that giving both initial_condition and initial_conditions raises an
+    error."""
+    vol = F.VolumeSubdomain1D(id=1, borders=[0, 1], material=dummy_mat)
+    ic = F.InitialTemperature(value=300, volume=vol)
+
+    with pytest.raises(ValueError, match="cannot both be given"):
+        F.HeatTransferProblem(initial_condition=ic, initial_conditions=[ic])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "coucou",
+        [1, 2],
+        F.InitialTemperature(
+            value=300, volume=F.VolumeSubdomain(id=1, material=dummy_mat)
+        ),
+    ],
+)
+def test_initial_conditions_type_error(value):
+    """Test that a TypeError is raised when initial_conditions is not a list of
+    festim.InitialTemperature, so that misuse no longer fails silently."""
+    my_problem = F.HeatTransferProblem()
+
+    with pytest.raises(TypeError, match=r"festim\.InitialTemperature"):
+        my_problem.initial_conditions = value
+
+
+def test_initial_conditions_unknown_volume_raises_error():
+    """Test that an error is raised when an initial condition is defined on a volume
+    subdomain that is not in the problem."""
+    my_problem, _, _ = _two_material_heat_problem()
+    other_vol = F.VolumeSubdomain1D(id=12, borders=[0, 2], material=dummy_mat)
+    my_problem.initial_conditions = [F.InitialTemperature(value=300, volume=other_vol)]
+
+    with pytest.raises(ValueError, match="not a volume subdomain of the problem"):
         my_problem.initialise()
