@@ -1,6 +1,5 @@
 import ufl
 from dolfinx import fem
-from scifem import assemble_scalar
 
 from festim.exports.surface_quantity import SurfaceQuantity
 from festim.helpers import restrict
@@ -74,41 +73,25 @@ class SurfaceFlux(SurfaceQuantity):
                 integrated under an id of its own
         """
 
+        # obtain mesh normal from integration domain
+        mesh = ds.ufl_domain()
+        n = ufl.FacetNormal(mesh)
+
+        weight = self.coordinate_system.integration_weight(mesh)
+
+        integrand = -self.D * ufl.dot(ufl.grad(u), n)
         if subdomain_id is None:
             subdomain_id = self.surface.id
 
-        def build():
-            # obtain mesh normal from integration domain
-            mesh = ds.ufl_domain()
-            n = ufl.FacetNormal(mesh)
+        if self.drift_velocity is not None:
+            integrand += u * ufl.dot(self.drift_velocity, n)
 
-            weight = self.coordinate_system.integration_weight(mesh)
+        # the weight carries the metric of the coordinate system, so it multiplies the
+        # whole flux density, drift included
+        integrand *= weight
 
-            integrand = -self.D * ufl.dot(ufl.grad(u), n)
-
-            if self.drift_velocity is not None:
-                integrand += u * ufl.dot(self.drift_velocity, n)
-
-            # the weight carries the metric of the coordinate system, so it multiplies
-            # the whole flux density, drift included
-            integrand *= weight
-
-            return fem.form(
-                restrict(integrand, restriction) * ds(subdomain_id),
-                entity_maps=entity_maps,
-            )
-
-        form = self.compiled_form(
-            "flux",
-            build,
-            u,
-            ds,
-            entity_maps,
-            restriction,
-            subdomain_id,
-            self.D,
-            self.drift_velocity,
-            self.coordinate_system,
+        self.value = self.assemble(
+            restrict(integrand, restriction) * ds(subdomain_id),
+            entity_maps=entity_maps,
         )
-        self.value = assemble_scalar(form)
         self.data.append(self.value)
