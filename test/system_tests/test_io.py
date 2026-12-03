@@ -473,7 +473,9 @@ def test_vtkhdf_multiblock_single_file(tmpdir):
     structure = None
     if MPI.COMM_WORLD.rank == 0:
         with h5py.File(filename, "r") as f:
-            blocks = sorted(set(f["VTKHDF"].keys()) - {"Assembly"})
+            # the blocks are listed in the Assembly; since io4dolfinx 2.0 the root
+            # also holds a Steps group linked to the first block's, for ParaView
+            blocks = sorted(f["VTKHDF"]["Assembly"].keys())
             structure = {
                 "blocks": blocks,
                 "fields": {b: list(f["VTKHDF"][b]["PointData"].keys()) for b in blocks},
