@@ -47,7 +47,9 @@ from festim.helpers import (
     as_fenics_constant,
     convergenceTest,
     is_it_time_to_export,
+    keep_petsc_options,
     nmm_interpolate,
+    unique_solver_prefix,
 )
 from festim.helpers import (
     restrict as _restrict,
@@ -3065,9 +3067,10 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             bcs=self.bc_forms,
             J=self.J,
             petsc_options=petsc_options,
-            petsc_options_prefix="festim_solver",
+            petsc_options_prefix=unique_solver_prefix(),
             kind="mpi",
         )
+        keep_petsc_options(self.solver, petsc_options)
 
         if len(self.form_groups) > 1:
             self._setup_mixed_dimensional_assembly()
@@ -3075,14 +3078,6 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         self.solver.solver.setMonitor(SnesMonitor)
         self.solver.solver.getKSP().setMonitor(KSPMonitor)
         self.solver.solver.setConvergenceTest(convergenceTest)
-
-        # Delete PETSc options post setting them, ref:
-        # https://gitlab.com/petsc/petsc/-/issues/1201
-        snes = self.solver.solver
-        prefix = snes.getOptionsPrefix()
-        opts = PETSc.Options()
-        for k in petsc_options.keys():
-            del opts[f"{prefix}{k}"]
 
     def _setup_mixed_dimensional_assembly(self):
         """Make the solver sum the residual and Jacobian over all form groups.

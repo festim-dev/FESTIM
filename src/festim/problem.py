@@ -269,19 +269,13 @@ class ProblemBase:
             self.u,
             bcs=self.bc_forms,
             petsc_options=petsc_options,
-            petsc_options_prefix="festim_solver",
+            petsc_options_prefix=F.helpers.unique_solver_prefix(),
         )
+        F.helpers.keep_petsc_options(self.solver, petsc_options)
 
         self.solver.solver.setMonitor(F.helpers.SnesMonitor)
         self.solver.solver.getKSP().setMonitor(F.helpers.KSPMonitor)
         self.solver.solver.setConvergenceTest(F.helpers.convergenceTest)
-        # Delete PETSc options post setting them, ref:
-        # https://gitlab.com/petsc/petsc/-/issues/1201
-        snes = self.solver.solver
-        prefix = snes.getOptionsPrefix()
-        opts = PETSc.Options()
-        for k in petsc_options.keys():
-            del opts[f"{prefix}{k}"]
 
     def run(self):
         """Runs the model."""

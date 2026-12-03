@@ -1,3 +1,5 @@
+import gc
+
 from mpi4py import MPI
 from petsc4py import PETSc
 
@@ -49,6 +51,106 @@ def test_petsc_options():
 
     my_model.initialise()
     my_model.run()
+
+
+def _1d_model(petsc_options):
+    model = F.HydrogenTransportProblem(petsc_options=petsc_options)
+    model.mesh = F.Mesh1D(vertices=np.linspace(0, 1, num=50))
+    material = F.Material(D_0=1, E_D=0)
+    vol = F.VolumeSubdomain1D(id=1, material=material, borders=[0, 1])
+    left = F.SurfaceSubdomain1D(id=1, x=0)
+    right = F.SurfaceSubdomain1D(id=2, x=1)
+    model.subdomains = [vol, left, right]
+    H = F.Species("H")
+    model.species = [H]
+    model.temperature = 600
+    model.boundary_conditions = [
+        F.FixedConcentrationBC(subdomain=left, species=H, value=1),
+        F.FixedConcentrationBC(subdomain=right, species=H, value=0),
+    ]
+    model.settings = F.Settings(atol=1e-10, rtol=1e-10, transient=False)
+    return model
+
+
+def _sub_pc_types(model):
+    pc = model.solver.solver.getKSP().getPC()
+    return {ksp.getPC().getType() for ksp in pc.getBJacobiSubKSP()}
+
+
+def _bjacobi_options(sub_pc_type):
+    return {"ksp_type": "gmres", "pc_type": "bjacobi", "sub_pc_type": sub_pc_type}
+
+
+@pytest.mark.parametrize("sub_pc_type", ["jacobi", "sor"])
+def test_nested_petsc_options_are_applied(sub_pc_type):
+    """Nested options (here ``sub_pc_type``) are only read by PETSc when the
+    preconditioner is set up during the first solve; they must not be removed from
+    the options database before that."""
+    model = _1d_model(_bjacobi_options(sub_pc_type))
+    model.initialise()
+    model.run()
+
+    assert _sub_pc_types(model) == {sub_pc_type}
+
+
+def test_nested_petsc_options_are_applied_discontinuous():
+    mesh, mt, ct = generate_mesh(10)
+
+    model = F.HydrogenTransportProblemDiscontinuous(
+        petsc_options=_bjacobi_options("jacobi")
+    )
+    model.mesh = F.Mesh(mesh)
+    model.volume_meshtags = ct
+    model.facet_meshtags = mt
+    material_bottom = F.Material(D_0=1, E_D=0, K_S_0=2.0, E_K_S=0)
+    material_top = F.Material(D_0=1, E_D=0, K_S_0=4.0, E_K_S=0)
+    top_domain = F.VolumeSubdomain(4, material=material_top)
+    bottom_domain = F.VolumeSubdomain(3, material=material_bottom)
+    top_surface = F.SurfaceSubdomain(id=1)
+    bottom_surface = F.SurfaceSubdomain(id=2)
+    model.subdomains = [bottom_domain, top_domain, top_surface, bottom_surface]
+    model.interfaces = [F.Interface(5, (bottom_domain, top_domain))]
+    H = F.Species("H", mobile=True, subdomains=[bottom_domain, top_domain])
+    model.species = [H]
+    model.boundary_conditions = [
+        F.FixedConcentrationBC(top_surface, value=1.0, species=H),
+        F.FixedConcentrationBC(bottom_surface, value=0.0, species=H),
+    ]
+    model.temperature = 300
+    model.settings = F.Settings(atol=1e-10, rtol=1e-10, transient=False)
+
+    model.initialise()
+    model.run()
+
+    assert _sub_pc_types(model) == {"jacobi"}
+
+
+def test_petsc_options_do_not_leak_between_problems():
+    """Two problems initialised before either is solved each keep their own
+    options (e.g. the coupled heat transfer / hydrogen transport problem)."""
+    model_a = _1d_model(_bjacobi_options("jacobi"))
+    model_b = _1d_model(_bjacobi_options("sor"))
+    model_a.initialise()
+    model_b.initialise()
+    model_a.run()
+    model_b.run()
+
+    assert _sub_pc_types(model_a) == {"jacobi"}
+    assert _sub_pc_types(model_b) == {"sor"}
+
+
+def test_petsc_options_removed_when_solver_is_deleted():
+    model = _1d_model(_bjacobi_options("jacobi"))
+    model.initialise()
+    prefix = model.solver.solver.getOptionsPrefix()
+    opts = PETSc.Options()
+    assert opts.hasName(f"{prefix}sub_pc_type")
+
+    del model
+    gc.collect()
+
+    assert not opts.hasName(f"{prefix}sub_pc_type")
+    assert not opts.hasName(f"{prefix}pc_type")
 
 
 def test_D_global_on_2d_mesh():
