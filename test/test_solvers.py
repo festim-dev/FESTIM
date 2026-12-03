@@ -62,9 +62,10 @@ def _solve(petsc_options, transient, traps):
 @pytest.mark.parametrize(
     "preset, transient, traps, pc_type",
     [
-        (F.solvers.TRANSIENT_3D, True, True, "bjacobi"),
-        (F.solvers.TRANSIENT_3D, True, False, "bjacobi"),
-        (F.solvers.STEADY_3D, False, False, "hypre"),
+        (F.solvers.ILU, True, True, "bjacobi"),
+        (F.solvers.ILU, True, False, "bjacobi"),
+        (F.solvers.ILU, False, True, "bjacobi"),
+        (F.solvers.AMG_3D, False, False, "hypre"),
     ],
 )
 def test_preset_matches_direct_solver(preset, transient, traps, pc_type):
@@ -80,25 +81,28 @@ def test_preset_matches_direct_solver(preset, transient, traps, pc_type):
     assert np.allclose(model.u.x.array, reference.u.x.array, rtol=0, atol=1e-8)
 
 
-def test_transient_preset_sub_preconditioner_is_applied():
-    model = _solve(F.solvers.TRANSIENT_3D, transient=True, traps=False)
+def test_ilu_preset_sub_preconditioner_is_applied():
+    model = _solve(F.solvers.ILU, transient=True, traps=False)
     pc = model.solver.solver.getKSP().getPC()
     assert {ksp.getPC().getType() for ksp in pc.getBJacobiSubKSP()} == {"ilu"}
 
 
-def test_steady_preset_hypre_options_are_applied(tmp_path):
+def _view(petsc_object, path):
+    viewer = PETSc.Viewer().createASCII(str(path), comm=petsc_object.getComm())
+    petsc_object.view(viewer)
+    viewer.destroy()
+    return path.read_text()
+
+
+def test_amg_preset_hypre_options_are_applied(tmp_path):
     if not PETSc.Sys.hasExternalPackage("hypre"):
         pytest.skip("PETSc is built without hypre")
     if MPI.COMM_WORLD.size > 1:
         pytest.skip("reads the preconditioner view from a file, serial only")
-    model = _solve(F.solvers.STEADY_3D, transient=False, traps=False)
+    model = _solve(F.solvers.AMG_3D, transient=False, traps=False)
     pc = model.solver.solver.getKSP().getPC()
 
-    view_file = tmp_path / "pc_view.txt"
-    viewer = PETSc.Viewer().createASCII(str(view_file), comm=pc.getComm())
-    pc.view(viewer)
-    viewer.destroy()
-    view = view_file.read_text()
+    view = _view(pc, tmp_path / "pc_view.txt")
 
     assert pc.getHYPREType() == "boomeramg"
     assert re.search(r"Threshold for strong coupling\s+0\.7\b", view)
@@ -106,16 +110,16 @@ def test_steady_preset_hypre_options_are_applied(tmp_path):
     assert re.search(r"Interpolation type\s+ext\+i\b", view)
 
 
-@pytest.mark.parametrize("preset", [F.solvers.TRANSIENT_3D, F.solvers.STEADY_3D])
+@pytest.mark.parametrize("preset", [F.solvers.ILU, F.solvers.AMG_3D])
 def test_presets_are_read_only(preset):
     with pytest.raises(TypeError):
         preset["ksp_type"] = "cg"
 
 
 def test_preset_can_be_extended():
-    options = {**F.solvers.TRANSIENT_3D, "ksp_rtol": 1e-9}
+    options = {**F.solvers.ILU, "ksp_rtol": 1e-9}
     model = _solve(options, transient=True, traps=False)
     ksp = model.solver.solver.getKSP()
     assert ksp.getType() == "gmres"
     assert ksp.getTolerances()[0] == pytest.approx(1e-9)
-    assert "ksp_rtol" not in F.solvers.TRANSIENT_3D
+    assert "ksp_rtol" not in F.solvers.ILU
