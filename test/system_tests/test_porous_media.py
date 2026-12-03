@@ -266,14 +266,15 @@ def test_porous_transient_mms_with_advection_discontinuous(porosity, tortuosity)
                 )
             ],
             boundary_conditions=[
+                # The manufactured solution at a fixed endpoint depends only on time.
                 F.FixedConcentrationBC(
                     subdomain=left,
-                    value=exact,
+                    value=lambda t: exact((0.0,), t),
                     species=species,
                 ),
                 F.FixedConcentrationBC(
                     subdomain=right,
-                    value=exact,
+                    value=lambda t: exact((L,), t),
                     species=species,
                 ),
             ],
