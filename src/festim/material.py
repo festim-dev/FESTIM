@@ -390,7 +390,7 @@ class PorousMaterial(Material):
     porosity is the void-volume fraction, and tortuosity is the
     dimensionless factor accounting for the diffusion path geometry.
 
-    All other material properties are inherited unchanged.
+    All other material properties are inherited and unchanged.
 
     For transient simulations, the accumulation term is also scaled
     by porosity to account for the fraction of the total volume
