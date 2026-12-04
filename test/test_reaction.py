@@ -1,3 +1,6 @@
+import importlib
+import sys
+
 from mpi4py import MPI
 
 import numpy as np
@@ -1141,3 +1144,34 @@ def test_float_rate_in_discontinuous_problem():
     model.settings = F.Settings(atol=1e-10, rtol=1e-10, final_time=1, stepsize=0.1)
     model.initialise()
     assert float(reaction.forward_rate.fenics_object.value) == 2.0
+
+
+def import_old_reaction_module():
+    """Import festim.reaction afresh, so its module-level warning is emitted even
+    if another test imported it first."""
+    sys.modules.pop("festim.reaction", None)
+    return importlib.import_module("festim.reaction")
+
+
+def test_old_reaction_module_warns():
+    """Test that importing the moved festim.reaction module emits a
+    DeprecationWarning pointing to festim.reactions."""
+    with pytest.warns(DeprecationWarning, match="use festim.reactions"):
+        import_old_reaction_module()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ArrheniusReaction",
+        "DecayReaction",
+        "GenericReaction",
+        "Reaction",
+        "ReactionBase",
+    ],
+)
+def test_old_reaction_module_reexports(name):
+    """Test that festim.reaction still provides the same classes as festim."""
+    with pytest.warns(DeprecationWarning):
+        module = import_old_reaction_module()
+    assert getattr(module, name) is getattr(F, name)

@@ -41,7 +41,7 @@ class HydrideReaction(ReactionBase):
         hydride: The immobile species holding the precipitated hydrogen.
         volume: The volume subdomain where the reaction takes place.
         K_S_0: The pre-exponential factor of the terminal solid solubility, in the
-            units of the concentrations.
+            units of the concentrations (m-3).
         E_K_S: The activation energy of the terminal solid solubility, in eV.
         rate_constant: The kinetic rate constant of the reaction.
         dissolves: True if the reaction moves hydrogen from the hydride into solid
@@ -231,7 +231,7 @@ class HydrideDissolution(HydrideReaction):
         volume: The volume subdomain where the reaction takes place.
         K_S_0: The pre-exponential factor of the dissolution terminal solid
             solubility :math:`\\text{TSS}_D`, in the units of the
-            concentrations.
+            concentrations (m-3).
         E_K_S: The activation energy of :math:`\\text{TSS}_D`, in eV.
         rate_constant: The dissolution rate constant :math:`K_D`.
         arg_to_species: A dictionary mapping argument names in a callable
@@ -255,7 +255,7 @@ class HydrideDissolution(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                K_S_0=1.02e5,
+                K_S_0=4.0e29,  # 1.02e5 wt.ppm of H in Zr
                 E_K_S=0.37,
                 rate_constant=lambda T: 1.11e3 * ufl.exp(-0.46 / (F.k_B * T)),
             )
@@ -312,7 +312,7 @@ class HydrideNucleation(HydrideReaction):
         volume: The volume subdomain where the reaction takes place.
         K_S_0: The pre-exponential factor of the precipitation terminal solid
             solubility :math:`\\text{TSS}_P`, in the units of the
-            concentrations.
+            concentrations (m-3).
         E_K_S: The activation energy of :math:`\\text{TSS}_P`, in eV.
         rate_constant: The nucleation rate constant :math:`K_N`.
         arg_to_species: A dictionary mapping argument names in a callable
@@ -335,7 +335,7 @@ class HydrideNucleation(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                K_S_0=3.08e4,
+                K_S_0=1.21e29,  # 3.08e4 wt.ppm of H in Zr
                 E_K_S=0.26,
                 rate_constant=0.017,
             )
@@ -347,7 +347,7 @@ class HydrideNucleation(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                K_S_0=3.08e4,
+                K_S_0=1.21e29,  # 3.08e4 wt.ppm of H in Zr
                 E_K_S=0.26,
                 rate_constant=lambda c_s, c_h: 0.017 * c_s / (c_s + c_h),
                 arg_to_species={"c_s": solute, "c_h": hydride},
@@ -423,15 +423,16 @@ class HydrideGrowth(HydrideReaction):
         volume: The volume subdomain where the reaction takes place.
         K_S_0: The pre-exponential factor of the dissolution terminal solid
             solubility :math:`\\text{TSS}_D`, in the units of the
-            concentrations.
+            concentrations (m-3).
         E_K_S: The activation energy of :math:`\\text{TSS}_D`, in eV.
         rate_constant: The growth rate constant :math:`K_G`.
         avrami_exponent: The Avrami exponent :math:`p`. Defaults to 2.5 (platelet
             hydrides).
         hydride_threshold: The hydride concentration above which hydrides are
-            considered present and growth is active, in the units of the hydride
-            concentration. Defaults to 0. Set it well below any intended seed but
-            above the residue left by dissolution (e.g. 1e-8 wt.ppm).
+            considered present and growth is active, in the units of the
+            concentrations (m-3). Defaults to 0. Set it well below any intended seed
+            but above the residue left by dissolution, e.g. 4e16 m-3 (1e-8 wt.ppm
+            of hydrogen in zirconium).
         arg_to_species: A dictionary mapping argument names in a callable
             ``rate_constant`` to festim.Species objects.
             Defaults to None.
@@ -456,7 +457,7 @@ class HydrideGrowth(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                K_S_0=1.02e5,
+                K_S_0=4.0e29,  # 1.02e5 wt.ppm of H in Zr
                 E_K_S=0.37,
                 rate_constant=1.71e-4,
             )
