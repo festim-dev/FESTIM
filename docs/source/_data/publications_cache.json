@@ -12,7 +12,7 @@
     ],
     "journal": "International Journal of Hydrogen Energy",
     "year": 2024,
-    "cited_by": 46,
+    "cited_by": 32,
     "oa_url": "https://doi.org/10.1016/j.ijhydene.2024.03.184",
     "topics": [
       "Fusion materials and technologies",
@@ -20,7 +20,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421622.9620378
+    "_cached_at": 1791553699.3179765
   },
   "10.1016/j.nme.2019.100709": {
     "doi": "10.1016/j.nme.2019.100709",
@@ -34,7 +34,7 @@
     ],
     "journal": "Nuclear Materials and Energy",
     "year": 2019,
-    "cited_by": 54,
+    "cited_by": 46,
     "oa_url": "https://www.sciencedirect.com/science/article/pii/S2352179119300547/pdf",
     "topics": [
       "Fusion materials and technologies",
@@ -42,7 +42,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421623.0756233
+    "_cached_at": 1791553699.5593753
   },
   "10.1016/j.nme.2021.100984": {
     "doi": "10.1016/j.nme.2021.100984",
@@ -56,7 +56,7 @@
     ],
     "journal": "Nuclear Materials and Energy",
     "year": 2021,
-    "cited_by": 20,
+    "cited_by": 16,
     "oa_url": "https://www.sciencedirect.com/science/article/pii/S2352179121000661/pdf",
     "topics": [
       "Fusion materials and technologies",
@@ -64,7 +64,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421623.198479
+    "_cached_at": 1791553699.9461293
   },
   "10.1088/1741-4326/ac28b0": {
     "doi": "10.1088/1741-4326/ac28b0",
@@ -79,7 +79,7 @@
     ],
     "journal": "Nuclear Fusion",
     "year": 2021,
-    "cited_by": 23,
+    "cited_by": 18,
     "oa_url": "https://iopscience.iop.org/article/10.1088/1741-4326/ac28b0/pdf",
     "topics": [
       "Fusion materials and technologies",
@@ -87,7 +87,7 @@
       "Nuclear reactor physics and engineering"
     ],
     "type": "article",
-    "_cached_at": 1796421623.321456
+    "_cached_at": 1791553700.2081134
   },
   "10.1088/1741-4326/ad1019": {
     "doi": "10.1088/1741-4326/ad1019",
@@ -102,7 +102,7 @@
     ],
     "journal": "Nuclear Fusion",
     "year": 2023,
-    "cited_by": 22,
+    "cited_by": 18,
     "oa_url": "https://doi.org/10.1088/1741-4326/ad1019",
     "topics": [
       "Fusion materials and technologies",
@@ -110,7 +110,7 @@
       "Superconducting Materials and Applications"
     ],
     "type": "article",
-    "_cached_at": 1796421623.426605
+    "_cached_at": 1791553700.470412
   },
   "10.1088/1741-4326/ac2bbd": {
     "doi": "10.1088/1741-4326/ac2bbd",
@@ -131,7 +131,7 @@
     ],
     "journal": "Nuclear Fusion",
     "year": 2021,
-    "cited_by": 22,
+    "cited_by": 18,
     "oa_url": "https://iopscience.iop.org/article/10.1088/1741-4326/ac2bbd/pdf",
     "topics": [
       "Fusion materials and technologies",
@@ -139,7 +139,7 @@
       "Fusion and Plasma Physics Studies"
     ],
     "type": "article",
-    "_cached_at": 1796421623.6270678
+    "_cached_at": 1791553700.8514633
   },
   "10.1088/1741-4326/ac2abc": {
     "doi": "10.1088/1741-4326/ac2abc",
@@ -157,11 +157,11 @@
       "Andrée De Backer",
       "Charlotte Becquart",
       "S. Markelj",
-      "Ch. Grisolia"
+      "C. Grisolia"
     ],
     "journal": "Nuclear Fusion",
     "year": 2021,
-    "cited_by": 35,
+    "cited_by": 32,
     "oa_url": "https://iopscience.iop.org/article/10.1088/1741-4326/ac2abc/pdf",
     "topics": [
       "Fusion materials and technologies",
@@ -169,7 +169,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421623.760483
+    "_cached_at": 1791553701.1264331
   },
   "10.1038/s41598-020-74844-w": {
     "doi": "10.1038/s41598-020-74844-w",
@@ -184,7 +184,7 @@
     ],
     "journal": "Scientific Reports",
     "year": 2020,
-    "cited_by": 30,
+    "cited_by": 29,
     "oa_url": "https://www.nature.com/articles/s41598-020-74844-w.pdf",
     "topics": [
       "Fusion materials and technologies",
@@ -192,11 +192,11 @@
       "Fusion and Plasma Physics Studies"
     ],
     "type": "article",
-    "_cached_at": 1796421623.88733
+    "_cached_at": 1791553701.4497643
   },
   "10.48550/arXiv.2604.04751": {
     "doi": "10.48550/arXiv.2604.04751",
-    "title": "Hydrogen inventory simulations for PFCs (HISP)",
+    "title": "Hydrogen Inventory Simulations for PFCs (HISP)",
     "authors": [
       "Kaelyn Dunnell",
       "Adria Lleal",
@@ -205,17 +205,17 @@
       "Rémi Delaporte-Mathurin",
       "T. Wauters"
     ],
-    "journal": "Nuclear Materials and Energy",
+    "journal": "arXiv (Cornell University)",
     "year": 2026,
-    "cited_by": 2,
-    "oa_url": "https://doi.org/10.1016/j.nme.2026.102153",
+    "cited_by": 0,
+    "oa_url": "https://doi.org/10.48550/arxiv.2604.04751",
     "topics": [
       "Fusion materials and technologies",
       "Magnetic confinement fusion research",
       "Superconducting Materials and Applications"
     ],
-    "type": "article",
-    "_cached_at": 1796421623.9917374
+    "type": "preprint",
+    "_cached_at": 1791553701.7025642
   },
   "10.48550/arxiv.2603.25751": {
     "doi": "10.48550/arxiv.2603.25751",
@@ -226,11 +226,11 @@
       "James Dark",
       "Milan Rother",
       "Tasnim Zulfiqar",
-      "Kevin Benjamin Woller"
+      "Kevin B Woller"
     ],
-    "journal": "arXiv",
+    "journal": "arXiv (Cornell University)",
     "year": 2026,
-    "cited_by": 2,
+    "cited_by": 0,
     "oa_url": "https://arxiv.org/pdf/2603.25751",
     "topics": [
       "Fusion materials and technologies",
@@ -238,7 +238,7 @@
       "Magnetic confinement fusion research"
     ],
     "type": "preprint",
-    "_cached_at": 1796421624.2896237
+    "_cached_at": 1791553702.1611385
   },
   "10.1016/j.ijhydene.2026.153987": {
     "doi": "10.1016/j.ijhydene.2026.153987",
@@ -254,11 +254,11 @@
       "Vladimir Kulagin",
       "Samuele Meschini",
       "Jonathan Dufour",
-      "Etienne Augustin Hodille"
+      "Etienne A. Hodille"
     ],
     "journal": "International Journal of Hydrogen Energy",
     "year": 2026,
-    "cited_by": 14,
+    "cited_by": 2,
     "oa_url": "https://doi.org/10.1016/j.ijhydene.2026.153987",
     "topics": [
       "Fusion materials and technologies",
@@ -266,7 +266,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421624.404252
+    "_cached_at": 1791553702.399407
   },
   "10.1088/1741-4326/ae4110": {
     "doi": "10.1088/1741-4326/ae4110",
@@ -292,7 +292,7 @@
       "Magnetic confinement fusion research"
     ],
     "type": "article",
-    "_cached_at": 1796421624.572159
+    "_cached_at": 1791553702.8372111
   },
   "10.1016/j.ijhydene.2025.153245": {
     "doi": "10.1016/j.ijhydene.2025.153245",
@@ -301,13 +301,13 @@
       "Etienne Augustin Hodille",
       "James Dark",
       "Rémi Delaporte-Mathurin",
-      "Ch. Grisolia",
+      "C. Grisolia",
       "Y. Charles",
       "Jonathan Mougenot"
     ],
     "journal": "International Journal of Hydrogen Energy",
     "year": 2026,
-    "cited_by": 10,
+    "cited_by": 5,
     "oa_url": "https://doi.org/10.1016/j.ijhydene.2025.153245",
     "topics": [
       "Fusion materials and technologies",
@@ -315,7 +315,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421624.7053146
+    "_cached_at": 1791553703.078773
   },
   "10.1088/1741-4326/adacfa": {
     "doi": "10.1088/1741-4326/adacfa",
@@ -328,7 +328,7 @@
     ],
     "journal": "Nuclear Fusion",
     "year": 2025,
-    "cited_by": 23,
+    "cited_by": 13,
     "oa_url": "https://doi.org/10.1088/1741-4326/adacfa",
     "topics": [
       "Fusion materials and technologies",
@@ -336,7 +336,7 @@
       "Nuclear reactor physics and engineering"
     ],
     "type": "article",
-    "_cached_at": 1796421624.8470147
+    "_cached_at": 1791553703.3436732
   },
   "10.1016/j.ijhydene.2025.02.128": {
     "doi": "10.1016/j.ijhydene.2025.02.128",
@@ -349,15 +349,15 @@
     ],
     "journal": "International Journal of Hydrogen Energy",
     "year": 2024,
-    "cited_by": 3,
-    "oa_url": "https://arxiv.org/pdf/2411.16474",
+    "cited_by": 2,
+    "oa_url": null,
     "topics": [
       "Fusion materials and technologies",
       "Hydrogen Storage and Materials",
       "Hydrogen embrittlement and corrosion behaviors in metals"
     ],
     "type": "article",
-    "_cached_at": 1796421624.9693978
+    "_cached_at": 1791553703.509276
   },
   "10.1088/1741-4326/ad56a0": {
     "doi": "10.1088/1741-4326/ad56a0",
@@ -373,7 +373,7 @@
     ],
     "journal": "Nuclear Fusion",
     "year": 2024,
-    "cited_by": 25,
+    "cited_by": 12,
     "oa_url": "https://doi.org/10.1088/1741-4326/ad56a0",
     "topics": [
       "Fusion materials and technologies",
@@ -381,7 +381,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421625.099591
+    "_cached_at": 1791553703.7702262
   },
   "10.1088/1741-4326/abd95f": {
     "doi": "10.1088/1741-4326/abd95f",
@@ -397,15 +397,15 @@
     ],
     "journal": "Nuclear Fusion",
     "year": 2021,
-    "cited_by": 32,
-    "oa_url": "https://hal.science/hal-03188511v1/file/Paper_interface__Nucl_Fus_2021_.pdf",
+    "cited_by": 31,
+    "oa_url": "https://hal.science/hal-03188511",
     "topics": [
       "Fusion materials and technologies",
       "Nuclear Materials and Properties",
       "Magnetic confinement fusion research"
     ],
     "type": "article",
-    "_cached_at": 1796421625.2377672
+    "_cached_at": 1791553704.0157943
   },
   "10.5281/zenodo.19596859": {
     "doi": "10.5281/zenodo.19596859",
@@ -441,21 +441,21 @@
       "Prashanth Srinivasan",
       "S.M. Dixon",
       "Sid Mungale",
-      "Teresa Catherine Orr",
+      "Teresa Orr",
       "M. Yu. Lavrentiev",
-      "Duc Nguyen Manh"
+      "D. Nguyen-Manh"
     ],
     "journal": "Physical Review Materials",
     "year": 2025,
-    "cited_by": 11,
-    "oa_url": "https://link.aps.org/pdf/10.1103/nbwm-bs8m",
+    "cited_by": 3,
+    "oa_url": "https://doi.org/10.1103/nbwm-bs8m",
     "topics": [
       "Fusion materials and technologies",
       "Nuclear Materials and Properties",
       "Hydrogen Storage and Materials"
     ],
     "type": "article",
-    "_cached_at": 1796421625.3677866
+    "_cached_at": 1791553704.552544
   },
   "10.1016/j.nme.2026.102153": {
     "doi": "10.1016/j.nme.2026.102153",
@@ -470,7 +470,7 @@
     ],
     "journal": "Nuclear Materials and Energy",
     "year": 2026,
-    "cited_by": 2,
+    "cited_by": 1,
     "oa_url": "https://doi.org/10.1016/j.nme.2026.102153",
     "topics": [
       "Fusion materials and technologies",
@@ -478,7 +478,7 @@
       "Superconducting Materials and Applications"
     ],
     "type": "article",
-    "_cached_at": 1796421625.491327
+    "_cached_at": 1791553704.7848828
   },
   "title:Hydrogen transport in tokamaks : Estimation of the ITER divertor tritium inventory and influence of helium exposure": {
     "doi": "10.13140/rg.2.2.19774.97606",
@@ -486,17 +486,17 @@
     "authors": [
       "Rémi Delaporte-Mathurin"
     ],
-    "journal": "PhD thesis, Université Sorbonne Paris Nord",
+    "journal": "PhD thesis, HAL (Le Centre pour la Communication Scientifique Directe)",
     "year": 2022,
-    "cited_by": 6,
-    "oa_url": "http://www.theses.fr/2022PA131054/document",
+    "cited_by": 1,
+    "oa_url": "https://doi.org/10.13140/rg.2.2.19774.97606",
     "topics": [
       "Fusion materials and technologies",
       "Magnetic confinement fusion research",
       "Nuclear Materials and Properties"
     ],
     "type": "thesis",
-    "_cached_at": 1796421626.623855
+    "_cached_at": 1791553706.4109273
   },
   "openalex:W7152043806": {
     "doi": "10.70675/8f2b4408z7316z4985za755z16358de9cafa",
@@ -506,15 +506,15 @@
     ],
     "journal": "PhD thesis, Université Sorbonne Paris Nord",
     "year": 2024,
-    "cited_by": 1,
-    "oa_url": "http://www.theses.fr/2024PA131041/document",
+    "cited_by": 0,
+    "oa_url": null,
     "topics": [
       "Fusion materials and technologies",
       "Nuclear reactor physics and engineering",
       "Magnetic confinement fusion research"
     ],
     "type": "thesis",
-    "_cached_at": 1796421626.7350206
+    "_cached_at": 1791553706.651904
   },
   "openalex:W7039523697": {
     "doi": "",
@@ -522,7 +522,7 @@
     "authors": [
       "Weaver, Colin"
     ],
-    "journal": "BSc thesis, Massachusetts Institute of Technology",
+    "journal": "BSc thesis, DSpace@MIT (Massachusetts Institute of Technology)",
     "year": 2024,
     "cited_by": 0,
     "oa_url": "https://hdl.handle.net/1721.1/156656",
@@ -532,7 +532,7 @@
       "Molten salt chemistry and electrochemical processes"
     ],
     "type": "thesis",
-    "_cached_at": 1796421626.8447406
+    "_cached_at": 1791553706.8216846
   },
   "10.1016/j.nme.2025.102026": {
     "doi": "10.1016/j.nme.2025.102026",
@@ -544,7 +544,7 @@
     ],
     "journal": "Nuclear Materials and Energy",
     "year": 2025,
-    "cited_by": 2,
+    "cited_by": 1,
     "oa_url": "https://doi.org/10.1016/j.nme.2025.102026",
     "topics": [
       "Fusion materials and technologies",
@@ -552,7 +552,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421626.9655752
+    "_cached_at": 1791553707.0553765
   },
   "10.48550/arXiv.2605.12750": {
     "doi": "10.48550/arXiv.2605.12750",
@@ -561,24 +561,24 @@
       "Huihua Yang",
       "Abhishek Saraswat",
       "Weiyue Zhou",
-      "Kevin Benjamin Woller",
+      "Kevin Woller",
       "James Dark",
       "Chirag Khurana",
       "Kaelyn Dunnell",
       "Ethan Peterson",
       "Rémi Delaporte-Mathurin"
     ],
-    "journal": "arXiv",
+    "journal": "arXiv (Cornell University)",
     "year": 2026,
-    "cited_by": 2,
-    "oa_url": "https://arxiv.org/pdf/2605.12750",
+    "cited_by": 0,
+    "oa_url": "https://doi.org/10.48550/arxiv.2605.12750",
     "topics": [
       "Fusion materials and technologies",
       "Molten salt chemistry and electrochemical processes",
       "Nuclear reactor physics and engineering"
     ],
     "type": "preprint",
-    "_cached_at": 1796421627.1343462
+    "_cached_at": 1791553707.314338
   },
   "openalex:W7164459034": {
     "doi": "",
@@ -586,17 +586,17 @@
     "authors": [
       "Adrià Lleal Sirvent"
     ],
-    "journal": "MSc thesis, Universitat Politècnica de Catalunya",
+    "journal": "MSc thesis, UPCommons institutional repository (Universitat Politècnica de Catalunya)",
     "year": 2026,
     "cited_by": 0,
     "oa_url": "https://upcommons.upc.edu/bitstreams/b23a7084-e2f8-498b-b609-a578881881b4/download",
     "topics": [
       "Fusion materials and technologies",
       "Magnetic confinement fusion research",
-      "Superconducting Materials and Applications"
+      "Nuclear reactor physics and engineering"
     ],
     "type": "thesis",
-    "_cached_at": 1796421627.2466545
+    "_cached_at": 1791553707.5414062
   },
   "10.1080/15361055.2026.2686572": {
     "doi": "10.1080/15361055.2026.2686572",
@@ -617,7 +617,7 @@
       "Nuclear Materials and Properties"
     ],
     "type": "article",
-    "_cached_at": 1796421627.3547487
+    "_cached_at": 1791553707.7952247
   },
   "10.1103/lnnc-h1yy": {
     "doi": "10.1103/lnnc-h1yy",
@@ -657,125 +657,14 @@
     ],
     "journal": "International Journal of Hydrogen Energy",
     "year": 2026,
-    "cited_by": 4,
-    "oa_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13341167/",
+    "cited_by": 1,
+    "oa_url": "https://arxiv.org/pdf/2603.28991",
     "topics": [
       "Molten salt chemistry and electrochemical processes",
       "Fusion materials and technologies",
       "Nuclear reactor physics and engineering"
     ],
     "type": "article",
-    "_cached_at": 1796421624.140751
-  },
-  "10.1016/j.ijhydene.2026.158073": {
-    "doi": "10.1016/j.ijhydene.2026.158073",
-    "title": "Native hydrogen content of stainless steel pipework",
-    "authors": [
-      "J.A. Pittard",
-      "Kyle Shipman",
-      "Zhiheng Wu",
-      "Tshepo Mahafa",
-      "Gowri Karajgikar",
-      "Rosemary Brown",
-      "Rachel Lawless",
-      "Iryna Bennett"
-    ],
-    "journal": "International Journal of Hydrogen Energy",
-    "year": 2026,
-    "cited_by": 0,
-    "oa_url": null,
-    "topics": [
-      "Hydrogen embrittlement and corrosion behaviors in metals",
-      "Fusion materials and technologies",
-      "Hydrogen Storage and Materials"
-    ],
-    "type": "article",
-    "_cached_at": 1796421625.6259713
-  },
-  "10.1016/j.actamat.2026.122882": {
-    "doi": "10.1016/j.actamat.2026.122882",
-    "title": "Damage incubation and evolution in tungsten under BR2 neutron irradiation: Insights into the role of rhenium",
-    "authors": [
-      "Xiaoou Yi",
-      "Kenta Yoshida",
-      "Tatsuya Kuwabara",
-      "Shiwei Wang",
-      "Koji Inoue",
-      "Minshen Hu",
-      "Sichen Dong",
-      "Long Cheng",
-      "Azusa Matsumoto",
-      "Hui Liu",
-      "Somei Ohnuki",
-      "Akira Hasegawa",
-      "Hanqing Wang",
-      "Katsuya Suzuki",
-      "Wentuo Han",
-      "P. Liu",
-      "T. Toyama",
-      "Yuji Hatano",
-      "Qian Zhan",
-      "Farong Wan",
-      "Yue Yuan",
-      "Guang-Hong Lu"
-    ],
-    "journal": "Acta Materialia",
-    "year": 2026,
-    "cited_by": 0,
-    "oa_url": null,
-    "topics": [
-      "Fusion materials and technologies",
-      "Nuclear Materials and Properties",
-      "Nuclear materials and radiation effects"
-    ],
-    "type": "article",
-    "_cached_at": 1796421625.7482698
-  },
-  "10.48550/arXiv.2608.05398": {
-    "doi": "10.48550/arXiv.2608.05398",
-    "title": "Multiphysics tritium transport modelling of the ARC breeding blanket with FESTIM",
-    "authors": [
-      "James Dark",
-      "Arpan Sircar",
-      "Jin Whan Bae",
-      "Jørgen S. Dokken",
-      "Rémi Delaporte-Mathurin"
-    ],
-    "journal": "Fusion Engineering and Design",
-    "year": 2026,
-    "cited_by": 2,
-    "oa_url": "https://doi.org/10.1016/j.fusengdes.2026.116159",
-    "topics": [
-      "Fusion materials and technologies",
-      "Nuclear reactor physics and engineering",
-      "Magnetic confinement fusion research"
-    ],
-    "type": "article",
-    "_cached_at": 1796421625.8831441
-  },
-  "10.1080/15361055.2026.2746829": {
-    "doi": "10.1080/15361055.2026.2746829",
-    "title": "Coupled CFD and Tritium Transport Modeling of a Permeator Probe for Tritium Concentration in Liquids",
-    "authors": [
-      "Kaelyn Dunnell",
-      "James Dark",
-      "Colin Weaver",
-      "Jr Jordan",
-      "Chirag Khurana",
-      "Huihua Yang",
-      "Shaheen Azim Dewji",
-      "Rémi Delaporte-Mathurin"
-    ],
-    "journal": "Fusion Science & Technology",
-    "year": 2026,
-    "cited_by": 0,
-    "oa_url": "https://www.tandfonline.com/doi/pdf/10.1080/15361055.2026.2746829?needAccess=true",
-    "topics": [
-      "Fusion materials and technologies",
-      "Magnetic confinement fusion research",
-      "Nuclear reactor physics and engineering"
-    ],
-    "type": "article",
-    "_cached_at": 1796421626.018213
+    "_cached_at": 1791553701.8899899
   }
 }

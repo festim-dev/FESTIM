@@ -9,6 +9,7 @@ largest giving < 1% error with backward Euler (see hydride_scripts/time_schemes)
 
 import numpy as np
 import pytest
+from dolfinx import fem
 
 import festim as F
 
@@ -102,9 +103,17 @@ def run(
     while float(model.t) < final_time - 1e-9:
         model.iterate()
         t.append(float(model.t))
-        c_s.append(u.sub(0).collapse().x.array.mean())
-        c_h.append(u.sub(1).collapse().x.array.mean())
+        c_s.append(mean_value(u.sub(0).collapse()))
+        c_h.append(mean_value(u.sub(1).collapse()))
     return np.array(t), np.array(c_s), np.array(c_h)
+
+
+def mean_value(u: fem.Function) -> float:
+    """The mean of the nodal values owned by all ranks (the fields are uniform).
+    A rank may own no dofs of this small mesh, so the mean is reduced globally."""
+    owned = u.x.array[: u.function_space.dofmap.index_map.size_local]
+    comm = u.function_space.mesh.comm
+    return comm.allreduce(owned.sum()) / comm.allreduce(owned.size)
 
 
 def max_error(
