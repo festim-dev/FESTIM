@@ -1,8 +1,8 @@
 from collections.abc import Callable
+from functools import cached_property
 
 import dolfinx
 import numpy as np
-from functools import cached_property
 from dolfinx import fem
 from dolfinx.mesh import EntityMap, Mesh, locate_entities
 from numpy import typing as npt

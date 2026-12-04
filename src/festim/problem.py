@@ -156,9 +156,7 @@ class ProblemBase:
         declared = {v.id for v in self.volume_subdomains}
         declared |= {s.id for s in self.surface_subdomains if s.id is not None}
         declared |= {
-            i.id
-            for i in getattr(self, "interfaces", None) or []
-            if i.id is not None
+            i.id for i in getattr(self, "interfaces", None) or [] if i.id is not None
         }
         next_id = max(declared, default=0) + 1
         for surface in self.surface_subdomains:
