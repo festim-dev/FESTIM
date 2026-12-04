@@ -12,9 +12,7 @@ import scifem
 import tqdm.auto
 import ufl
 from dolfinx import fem
-from dolfinx.cpp.fem import compute_integration_domains
 from dolfinx.fem.petsc import NonlinearProblem
-from packaging.version import Version
 
 from festim import (
     boundary_conditions,
@@ -48,7 +46,9 @@ from festim.helpers import (
     as_fenics_constant,
     convergenceTest,
     is_it_time_to_export,
+    keep_petsc_options,
     nmm_interpolate,
+    unique_solver_prefix,
 )
 from festim.helpers import (
     restrict as _restrict,
@@ -59,6 +59,8 @@ from festim.mixed_dimensional_assembly import (
     make_index_sets,
     prune_empty_blocks,
 )
+
+from festim.material import PorousMaterial
 
 from .mesh import CoordinateSystem, Mesh
 
@@ -76,6 +78,15 @@ def _warn_advection_terms_deprecated():
         DeprecationWarning,
         stacklevel=3,
     )
+
+
+def _collapsed_dofs(dofs: npt.NDArray[np.int32] | list) -> npt.NDArray[np.int32]:
+    """The dof map from ``FunctionSpace.collapse`` as a single 1D index array.
+
+    DOLFINx 0.11 returns it as a list of arrays, one per cell type, and 0.10 as one
+    array.
+    """
+    return np.concatenate(dofs) if isinstance(dofs, list) else dofs
 
 
 class HydrogenTransportProblem(problem.ProblemBase):
@@ -996,7 +1007,26 @@ class HydrogenTransportProblem(problem.ProblemBase):
         ``T``, or a drift velocity built from the temperature gradient, has one to read.
         """
 
+        warned_volumes = set()
+
         for drift_term in self.drift_terms:
+            vol = drift_term.subdomain
+
+            if (
+                isinstance(drift_term, AdvectionTerm)
+                and isinstance(vol.material, PorousMaterial)
+                and vol.id not in warned_volumes
+            ):
+                warnings.warn(
+                    f"Advection in porous volume {vol.id} expects superficial "
+                    "(Darcy) velocity. If supplying an average pore velocity, "
+                    "multiply it by the porosity first. FESTIM uses the supplied "
+                    "velocity directly, without applying this conversion.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                warned_volumes.add(vol.id)
+
             drift_term.convert_inputs(
                 function_space=self.function_space,
                 t=self.t,
@@ -1085,7 +1115,20 @@ class HydrogenTransportProblem(problem.ProblemBase):
                             )
 
                 if self.settings.transient:
-                    self.formulation += ((u - u_n) / self.dt) * v * self.dx(vol.id)
+                    # In porous materials, the transported species is assumed to occupy
+                    # only the void space. Since the void space represents only a
+                    # fraction epsilon of the total volume, the transient accumulation
+                    # term becomes epsilon * dc/dt. With the porosity epsilon and the
+                    # concentration c
+                    if isinstance(vol.material, PorousMaterial):
+                        self.formulation += (
+                            vol.material.porosity
+                            * ((u - u_n) / self.dt)
+                            * v
+                            * self.dx(vol.id)
+                        )
+                    else:
+                        self.formulation += ((u - u_n) / self.dt) * v * self.dx(vol.id)
 
         for source in self._unpacked_sources:
             self.formulation -= (
@@ -1311,11 +1354,8 @@ class HydrogenTransportProblem(problem.ProblemBase):
                 # computing dofs at each time step is costly so storing it in the export
                 if export._dofs is None:
                     index = self.species.index(export.field)
-                    V0, export._dofs = self.u.function_space.sub(index).collapse()
-                    # dolfinx >=0.11 returns the collapse dof map as a list of
-                    # arrays; flatten it back to a 1D index array
-                    if Version(dolfinx.__version__) >= Version("0.11"):
-                        export._dofs = np.concatenate(export._dofs)
+                    V0, dofs = self.u.function_space.sub(index).collapse()
+                    export._dofs = _collapsed_dofs(dofs)
                     coords = V0.tabulate_dof_coordinates()[:, 0]
                     export._sort_coords = np.argsort(coords)
                     x = coords[export._sort_coords]
@@ -1898,7 +1938,26 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         is the subdomain's own, as it is for reaction rates.
         """
 
+        warned_volumes = set()
+
         for drift_term in self.drift_terms:
+            vol = drift_term.subdomain
+
+            if (
+                isinstance(drift_term, AdvectionTerm)
+                and isinstance(vol.material, PorousMaterial)
+                and vol.id not in warned_volumes
+            ):
+                warnings.warn(
+                    f"Advection in porous volume {vol.id} expects superficial "
+                    "(Darcy) velocity. If supplying an average pore velocity, "
+                    "multiply it by the porosity first. FESTIM uses the supplied "
+                    "velocity directly, without applying this conversion.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                warned_volumes.add(vol.id)
+
             for spe in drift_term.species:
                 V = spe.subdomain_to_function_space[drift_term.subdomain]
                 drift_term.convert_inputs(
@@ -2118,9 +2177,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         return [
             (
                 manifold.id,
-                compute_integration_domains(
-                    dolfinx.fem.IntegralType.interior_facet,
-                    self.mesh.mesh.topology._cpp_object,
+                fem.compute_integration_domains(
+                    fem.IntegralType.interior_facet,
+                    self.mesh.mesh.topology,
                     self.facet_meshtags.find(manifold.id),
                 ),
             )
@@ -2475,7 +2534,15 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             v = spe.subdomain_to_test_function[subdomain]
 
             if self.settings.transient:
-                self_form += ((u - u_n) / dt) * v * dx
+                # In porous materials, the transported species is assumed to occupy
+                # only the void space. Since the void space represents only a
+                # fraction epsilon of the total volume, the transient accumulation
+                # term becomes epsilon * dc/dt. With the porosity epsilon and the
+                # concentration c
+                if isinstance(subdomain.material, PorousMaterial):
+                    self_form += subdomain.material.porosity * ((u - u_n) / dt) * v * dx
+                else:
+                    self_form += ((u - u_n) / dt) * v * dx
 
             if spe.mobile and subdomain.submesh.topology.dim > 0:
                 D = self.diffusion_coefficient(subdomain, spe)
@@ -3040,9 +3107,10 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             bcs=self.bc_forms,
             J=self.J,
             petsc_options=petsc_options,
-            petsc_options_prefix="festim_solver",
+            petsc_options_prefix=unique_solver_prefix(),
             kind="mpi",
         )
+        keep_petsc_options(self.solver, petsc_options)
 
         if len(self.form_groups) > 1:
             self._setup_mixed_dimensional_assembly()
@@ -3050,14 +3118,6 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         self.solver.solver.setMonitor(SnesMonitor)
         self.solver.solver.getKSP().setMonitor(KSPMonitor)
         self.solver.solver.setConvergenceTest(convergenceTest)
-
-        # Delete PETSc options post setting them, ref:
-        # https://gitlab.com/petsc/petsc/-/issues/1201
-        snes = self.solver.solver
-        prefix = snes.getOptionsPrefix()
-        opts = PETSc.Options()
-        for k in petsc_options.keys():
-            del opts[f"{prefix}{k}"]
 
     def _setup_mixed_dimensional_assembly(self):
         """Make the solver sum the residual and Jacobian over all form groups.
@@ -3519,11 +3579,8 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                     index = self.subdomain_to_species[export.subdomain].index(
                         export.field
                     )
-                    V0, export._dofs = u.function_space.sub(index).collapse()
-                    # dolfinx >=0.11 returns the collapse dof map as a list of
-                    # arrays; flatten it back to a 1D index array
-                    if Version(dolfinx.__version__) >= Version("0.11"):
-                        export._dofs = np.concatenate(export._dofs)
+                    V0, dofs = u.function_space.sub(index).collapse()
+                    export._dofs = _collapsed_dofs(dofs)
                     coords = V0.tabulate_dof_coordinates()[:, 0]
                     export._sort_coords = np.argsort(coords)
                     x = coords[export._sort_coords]

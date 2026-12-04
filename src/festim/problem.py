@@ -149,6 +149,21 @@ class ProblemBase:
         """Defines the facet and volume meshtags of the model which are used to define
         the measures fo the model, dx and ds."""
 
+        # auto-generated surfaces (e.g. VolumeSubdomain1D.left/right) carry id=None:
+        # allocate ids above every declared id so that they cannot clash with
+        # user-declared subdomains, following the same convention as
+        # _allocate_manifold_side_ids
+        declared = {v.id for v in self.volume_subdomains}
+        declared |= {s.id for s in self.surface_subdomains if s.id is not None}
+        declared |= {
+            i.id for i in getattr(self, "interfaces", None) or [] if i.id is not None
+        }
+        next_id = max(declared, default=0) + 1
+        for surface in self.surface_subdomains:
+            if surface.id is None:
+                surface.id = next_id
+                next_id += 1
+
         if isinstance(self.mesh, F.MeshFromXDMF):
             # TODO: fix naming inconsistency between facet and surface meshtags
             self.facet_meshtags = self.mesh.define_surface_meshtags()
@@ -269,19 +284,13 @@ class ProblemBase:
             self.u,
             bcs=self.bc_forms,
             petsc_options=petsc_options,
-            petsc_options_prefix="festim_solver",
+            petsc_options_prefix=F.helpers.unique_solver_prefix(),
         )
+        F.helpers.keep_petsc_options(self.solver, petsc_options)
 
         self.solver.solver.setMonitor(F.helpers.SnesMonitor)
         self.solver.solver.getKSP().setMonitor(F.helpers.KSPMonitor)
         self.solver.solver.setConvergenceTest(F.helpers.convergenceTest)
-        # Delete PETSc options post setting them, ref:
-        # https://gitlab.com/petsc/petsc/-/issues/1201
-        snes = self.solver.solver
-        prefix = snes.getOptionsPrefix()
-        opts = PETSc.Options()
-        for k in petsc_options.keys():
-            del opts[f"{prefix}{k}"]
 
     def run(self):
         """Runs the model."""
