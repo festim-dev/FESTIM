@@ -23,9 +23,6 @@ from festim import (
 from festim import (
     drift as _drift,
 )
-from festim import (
-    reaction as _reaction,
-)
 from festim import source as _source
 from festim import (
     species as _species,
@@ -52,14 +49,16 @@ from festim.helpers import (
 from festim.helpers import (
     restrict as _restrict,
 )
+from festim.material import PorousMaterial
 from festim.mixed_dimensional_assembly import (
     custom_assemble_jacobian,
     custom_assemble_residual,
     make_index_sets,
     prune_empty_blocks,
 )
-
-from festim.material import PorousMaterial
+from festim.reactions import (
+    reaction as _reaction,
+)
 
 from .mesh import CoordinateSystem, Mesh
 
@@ -2361,15 +2360,13 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         cannot tabulate a parent-mesh coefficient on submesh cells.
         """
         for reaction in self.reactions:
-            manifold = reaction.volume in self.manifold_subdomains
             for rate in reaction.rate_coefficients:
                 if rate.input_value is not None:
+                    # the space of the reaction's own submesh, which is also the mesh
+                    # of a float rate's fem.Constant (this problem has no global
+                    # function_space)
                     rate.convert_input_value(
-                        function_space=(
-                            reaction.volume.u.function_space
-                            if manifold
-                            else getattr(self, "function_space", None)
-                        ),
+                        function_space=reaction.volume.u.function_space,
                         t=self.subdomain_time(reaction.volume),
                         temperature=self.subdomain_temperature(reaction.volume),
                         subdomain=reaction.volume,

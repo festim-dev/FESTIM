@@ -18,6 +18,8 @@ from mpi4py import MPI
 
 import pytest
 
+import festim as F
+
 
 def _shared_path(path):
     """Broadcast rank 0's temporary directory to every rank.
@@ -38,3 +40,10 @@ def tmp_path(tmp_path):
 def tmpdir(tmpdir):
     """pytest's `tmpdir`, identical on every MPI rank."""
     return type(tmpdir)(_shared_path(str(tmpdir)))
+
+
+@pytest.fixture
+def dummy_volume():
+    """A 1D volume subdomain on [0, 1] with no material, for unit tests that need
+    a festim.VolumeSubdomain but no mesh."""
+    return F.VolumeSubdomain1D(id=1, borders=[0, 1], material=None)
