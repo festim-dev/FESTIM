@@ -46,11 +46,12 @@ class TotalSurface(SurfaceQuantity):
         if subdomain_id is None:
             subdomain_id = self.surface.id
 
-        weight = self.coordinate_system.integration_weight(ds.ufl_domain())
-        self.value = assemble_scalar(
-            fem.form(
+        def build():
+            weight = self.coordinate_system.integration_weight(ds.ufl_domain())
+            return fem.form(
                 restrict(weight * u, restriction) * ds(subdomain_id),
                 entity_maps=entity_maps,
             )
-        )
+
+        self.value = assemble_scalar(self.compiled_form("total", build))
         self.data.append(self.value)
