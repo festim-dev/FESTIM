@@ -18,9 +18,6 @@ from festim.reactions.reaction import ReactionBase
 from festim.species import Species
 from festim.subdomain.volume_subdomain import VolumeSubdomain
 
-# what a user may give for a parameter converted by festim.Value
-ValueInput = float | int | Callable | fem.Constant | ufl.core.expr.Expr | Value
-
 
 class HydrideReaction(ReactionBase):
     """Base class for reactions exchanging hydrogen between a solute species and a
@@ -72,7 +69,12 @@ class HydrideReaction(ReactionBase):
         volume: VolumeSubdomain,
         K_S_0: float,
         E_K_S: float,
-        rate_constant: ValueInput,
+        rate_constant: float
+        | int
+        | Callable
+        | fem.Constant
+        | ufl.core.expr.Expr
+        | Value,
         dissolves: bool,
         arg_to_species: dict[str, Species] | None = None,
     ) -> None:
@@ -147,7 +149,9 @@ class HydrideReaction(ReactionBase):
         return self._rate_constant
 
     @rate_constant.setter
-    def rate_constant(self, value: ValueInput) -> None:
+    def rate_constant(
+        self, value: float | int | Callable | fem.Constant | ufl.core.expr.Expr | Value
+    ) -> None:
         if isinstance(value, Value):
             self._rate_constant = value
         else:
@@ -273,7 +277,12 @@ class HydrideDissolution(HydrideReaction):
         volume: VolumeSubdomain,
         K_S_0: float,
         E_K_S: float,
-        rate_constant: ValueInput,
+        rate_constant: float
+        | int
+        | Callable
+        | fem.Constant
+        | ufl.core.expr.Expr
+        | Value,
         arg_to_species: dict[str, Species] | None = None,
     ) -> None:
         super().__init__(
@@ -367,7 +376,12 @@ class HydrideNucleation(HydrideReaction):
         volume: VolumeSubdomain,
         K_S_0: float,
         E_K_S: float,
-        rate_constant: ValueInput,
+        rate_constant: float
+        | int
+        | Callable
+        | fem.Constant
+        | ufl.core.expr.Expr
+        | Value,
         arg_to_species: dict[str, Species] | None = None,
     ) -> None:
         super().__init__(
@@ -481,7 +495,12 @@ class HydrideGrowth(HydrideReaction):
         volume: VolumeSubdomain,
         K_S_0: float,
         E_K_S: float,
-        rate_constant: ValueInput,
+        rate_constant: float
+        | int
+        | Callable
+        | fem.Constant
+        | ufl.core.expr.Expr
+        | Value,
         avrami_exponent: float = 2.5,
         hydride_threshold: float = 0.0,
         arg_to_species: dict[str, Species] | None = None,
