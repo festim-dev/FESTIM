@@ -135,7 +135,11 @@ def max_error(
 def test_hydride_matches_analytical(name, dt, problem_class):
     """Test that each HNGD mechanism reproduces its analytical solution to 1%, in
     both the continuous and the discontinuous problem."""
-    assert max_error(name, dt, problem_class) < 0.01
+    # RUN
+    error = max_error(name, dt, problem_class)
+
+    # TEST
+    assert error < 0.01
 
 
 @pytest.mark.parametrize(
@@ -143,13 +147,21 @@ def test_hydride_matches_analytical(name, dt, problem_class):
 )
 def test_hydride_converges_first_order(name, dt):
     """Test that halving dt roughly halves the error (backward Euler)."""
+    # RUN
     order = np.log2(max_error(name, dt) / max_error(name, dt / 2))
+
+    # TEST
     assert 0.6 < order < 1.3
 
 
 @pytest.mark.parametrize("name", list(CASES))
 def test_hydride_conserves_hydrogen(name):
     """Test that C_SS + C_prec is conserved to round-off."""
+    # BUILD
     _, _, _, _, c_s_0, c_h_0, _, _ = CASES[name]
+
+    # RUN
     _, c_s, c_h = run(name, dt=50.0 if name == "growth" else 5.0)
+
+    # TEST
     assert np.allclose(c_s + c_h, c_s_0 + c_h_0, rtol=1e-12, atol=0)
