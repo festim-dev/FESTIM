@@ -1,7 +1,10 @@
+import itertools
+import weakref
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from mpi4py import MPI
+from petsc4py import PETSc
 
 import dolfinx
 import numpy as np
@@ -583,3 +586,48 @@ def KSPMonitor(ksp, iter, rnorm):
     dolfinx.log.log(dolfinx.log.LogLevel.DEBUG, f"KSP {iter=}, {_residual0=:.5e}")
     if MPI.COMM_WORLD.rank == 0:
         dolfinx.log.log(dolfinx.log.LogLevel.DEBUG, f"KSP {iter=} {rnorm=:.5e}")
+
+
+_solver_prefix_counter = itertools.count()
+
+
+def unique_solver_prefix() -> str:
+    """Return a PETSc options prefix that no other FESTIM solver uses.
+
+    Problems are created collectively, so every MPI rank draws the same number.
+    """
+    return f"festim_solver_{next(_solver_prefix_counter)}_"
+
+
+def _delete_petsc_options(prefix: str, keys: list[str]):
+    if PETSc.Sys.isFinalized():
+        return
+    opts = PETSc.Options()
+    for k in keys:
+        del opts[f"{prefix}{k}"]
+
+
+def keep_petsc_options(solver, petsc_options: dict[str, Any]):
+    """Keep ``petsc_options`` in the PETSc options database while ``solver`` lives.
+
+    ``dolfinx.fem.petsc.NonlinearProblem`` removes its options from the global
+    database right after ``SNESSetFromOptions``. PETSc reads nested options such as
+    ``sub_pc_type`` (bjacobi/ASM), ``fieldsplit_*`` or ``mg_levels_*`` later, when
+    the preconditioner is set up during the first solve, so they would otherwise be
+    silently ignored. The options are put back under the solver's own prefix, which
+    is unique per FESTIM solver (see :func:`unique_solver_prefix`) so they cannot
+    leak into another problem, and removed when the solver is garbage collected
+    (https://gitlab.com/petsc/petsc/-/issues/1201).
+
+    Args:
+        solver: the ``dolfinx.fem.petsc.NonlinearProblem`` built with
+            ``petsc_options``.
+        petsc_options: the options passed to the solver.
+    """
+    prefix = solver.solver.getOptionsPrefix()
+    opts = PETSc.Options()
+    for k, v in petsc_options.items():
+        opts[f"{prefix}{k}"] = v
+    # Also runs at interpreter exit (before PETSc is finalized), so PETSc does not
+    # report the options as unused.
+    weakref.finalize(solver, _delete_petsc_options, prefix, list(petsc_options.keys()))

@@ -11,7 +11,8 @@ conda:
 build:
   os: "ubuntu-24.04"
   tools:
-    python: "miniconda-latest"
+    # miniforge solves and installs with mamba, much faster than miniconda
+    python: "miniforge3-latest"
 
 # Build documentation in the docs/ directory with Sphinx
 sphinx:
