@@ -79,7 +79,8 @@ def run(
             solute=solute,
             hydride=hydride,
             volume=volume,
-            solubility=solubility,
+            K_S_0=solubility,  # constant at the fixed temperature
+            E_K_S=0.0,
             rate_constant=K,
         )
     ]

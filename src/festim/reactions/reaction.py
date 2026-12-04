@@ -232,7 +232,11 @@ class ReactionBase:
         reserved = {"t", "x", "T"}
         species_args = set()
         for rate in self.rate_coefficients:
-            if callable(rate.input_value):
+            # ufl expressions (fem.Constant and fem.Function included) are callable
+            # too, but have no arguments
+            if callable(rate.input_value) and not isinstance(
+                rate.input_value, ufl.core.expr.Expr
+            ):
                 code = rate.input_value.__code__
                 species_args |= set(code.co_varnames[: code.co_argcount]) - reserved
         # 1. a rate coefficient must not depend on a species missing from the mapping

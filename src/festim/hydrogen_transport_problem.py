@@ -2361,15 +2361,13 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         cannot tabulate a parent-mesh coefficient on submesh cells.
         """
         for reaction in self.reactions:
-            manifold = reaction.volume in self.manifold_subdomains
             for rate in reaction.rate_coefficients:
                 if rate.input_value is not None:
+                    # the space of the reaction's own submesh, which is also the mesh
+                    # of a float rate's fem.Constant (this problem has no global
+                    # function_space)
                     rate.convert_input_value(
-                        function_space=(
-                            reaction.volume.u.function_space
-                            if manifold
-                            else getattr(self, "function_space", None)
-                        ),
+                        function_space=reaction.volume.u.function_space,
                         t=self.subdomain_time(reaction.volume),
                         temperature=self.subdomain_temperature(reaction.volume),
                         subdomain=reaction.volume,

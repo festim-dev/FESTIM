@@ -1101,3 +1101,43 @@ def test_decay_reaction_product_is_produced():
 
     # TEST
     assert source.value.input_value == reaction.reaction_term()
+
+
+@pytest.mark.parametrize(
+    "rate",
+    [
+        F.as_fenics_constant(2.0, create_unit_cube(MPI.COMM_WORLD, 1, 1, 1)),
+        exp(F.as_fenics_constant(2.0, create_unit_cube(MPI.COMM_WORLD, 1, 1, 1))),
+    ],
+)
+def test_ufl_rate_coefficient_is_accepted(rate):
+    """Test that a ufl rate coefficient (callable in Python, but with no arguments)
+    passes the arg_to_species validation."""
+    volume = F.VolumeSubdomain1D(id=1, borders=[0, 1], material=None)
+    reaction = F.GenericReaction(
+        reactant=F.Species("A"),
+        product=F.Species("B"),
+        forward_rate=rate,
+        volume=volume,
+    )
+    assert reaction.forward_rate.input_value is rate
+
+
+def test_float_rate_in_discontinuous_problem():
+    """Test that a float reaction rate is converted in the discontinuous problem,
+    which has no global function space to build its fem.Constant on."""
+    model = F.HydrogenTransportProblemDiscontinuous()
+    model.mesh = F.Mesh1D(vertices=np.linspace(0, 1, 3))
+    volume = F.VolumeSubdomain1D(
+        id=1, borders=[0, 1], material=F.Material(D_0=1, E_D=0)
+    )
+    model.subdomains = [volume]
+    A = F.Species("A", subdomains=[volume])
+    B = F.Species("B", mobile=False, subdomains=[volume])
+    model.species = [A, B]
+    reaction = F.GenericReaction(reactant=A, product=B, forward_rate=2.0, volume=volume)
+    model.reactions = [reaction]
+    model.temperature = 500
+    model.settings = F.Settings(atol=1e-10, rtol=1e-10, final_time=1, stepsize=0.1)
+    model.initialise()
+    assert float(reaction.forward_rate.fenics_object.value) == 2.0

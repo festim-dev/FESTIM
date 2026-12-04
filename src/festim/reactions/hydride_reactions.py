@@ -10,67 +10,90 @@ hydrogen).
 from collections.abc import Callable
 
 import ufl
+from dolfinx import fem
 
+from festim import k_B
+from festim.helpers import Value, solution_on
 from festim.reactions.reaction import ReactionBase
 from festim.species import Species
 from festim.subdomain.volume_subdomain import VolumeSubdomain
+
+# what a user may give for a parameter converted by festim.Value
+ValueInput = float | int | Callable | fem.Constant | ufl.core.expr.Expr | Value
 
 
 class HydrideReaction(ReactionBase):
     """Base class for reactions exchanging hydrogen between a solute species and a
     hydride species.
 
-    Subclasses implement :meth:`rate`, the net rate as a ufl expression of the
-    temperature and of the solute and hydride concentrations. The rate is wrapped
-    in a callable whose species arguments are mapped to ``solute`` and ``hydride``
-    through ``arg_to_species``, so it is evaluated by festim.Value like any other
-    species-dependent reaction rate.
+    The terminal solid solubility the reaction drives the solute towards follows
+    an Arrhenius law, :math:`K_S = K_{S,0} \\exp(-E_{K_S} / k_B T)`, as the
+    solubility of a festim.Material does. ``rate_constant`` is a festim.Value,
+    converted by the problem like the rates of any other reaction: a float, a ufl
+    expression, or a callable of the temperature ``T``, the spatial coordinate
+    ``x``, the time ``t`` and/or species concentrations, referenced by name through
+    ``arg_to_species``. Subclasses implement :meth:`rate`, the net rate built from
+    the converted solubility and rate constant and the solute and hydride
+    concentrations.
 
     Arguments:
         solute: The mobile species holding the hydrogen in solid solution.
         hydride: The immobile species holding the precipitated hydrogen.
         volume: The volume subdomain where the reaction takes place.
-        solubility: The terminal solid solubility the reaction drives the solute
-            towards, a float or a callable of the temperature ``T``.
-        rate_constant: The kinetic rate constant of the reaction, a float or a
-            callable of the temperature ``T``.
+        K_S_0: The pre-exponential factor of the terminal solid solubility, in the
+            units of the concentrations.
+        E_K_S: The activation energy of the terminal solid solubility, in eV.
+        rate_constant: The kinetic rate constant of the reaction.
         dissolves: True if the reaction moves hydrogen from the hydride into solid
             solution, False if it moves it from solid solution into the hydride.
+        arg_to_species: A dictionary mapping argument names in a callable
+            ``rate_constant`` to festim.Species objects, allowing it to depend on
+            species concentrations, e.g. ``{"c_s": solute, "c_h": hydride}``.
+            Defaults to None.
 
     Attributes:
         solute: The mobile species holding the hydrogen in solid solution.
         hydride: The immobile species holding the precipitated hydrogen.
-        solubility: The terminal solid solubility.
-        rate_constant: The kinetic rate constant of the reaction.
+        K_S_0: The pre-exponential factor of the terminal solid solubility.
+        E_K_S: The activation energy of the terminal solid solubility, in eV.
+        rate_constant: The kinetic rate constant of the reaction, as a festim.Value.
     """
 
     solute: Species
     hydride: Species
-    solubility: float | Callable
-    rate_constant: float | Callable
+    K_S_0: float
+    E_K_S: float
+    rate_constant: Value
 
     def __init__(
         self,
         solute: Species,
         hydride: Species,
         volume: VolumeSubdomain,
-        solubility: float | Callable,
-        rate_constant: float | Callable,
+        K_S_0: float,
+        E_K_S: float,
+        rate_constant: ValueInput,
         dissolves: bool,
+        arg_to_species: dict[str, Species] | None = None,
     ) -> None:
         self.solute = solute
         self.hydride = hydride
-        self.solubility = solubility
+        self.K_S_0 = K_S_0
+        self.E_K_S = E_K_S
+        # converted by the problem with the temperature of the reaction volume; the
+        # lambda reads K_S_0 and E_K_S through self, so later changes are picked up
+        self._solubility = Value(
+            lambda T: self.K_S_0 * ufl.exp(-self.E_K_S / (k_B * T))
+        )
+        # set before the base __init__, whose arg_to_species validation inspects it
         self.rate_constant = rate_constant
 
-        # the lambda reads the parameters through self, so changing them after
-        # construction is picked up when the problem is initialised
         super().__init__(
-            reaction_rate=lambda T, c_s, c_h: self.rate(T, c_s, c_h),
+            reaction_rate=None,
             volume=volume,
             reactant=hydride if dissolves else solute,
             product=solute if dissolves else hydride,
-            arg_to_species={"c_s": solute, "c_h": hydride},
+            arg_to_species=arg_to_species,
         )
 
     @property
@@ -98,26 +121,63 @@ class HydrideReaction(ReactionBase):
         self._hydride = value
 
     @property
-    def solubility(self) -> float | Callable:
-        return self._solubility
+    def K_S_0(self) -> float:
+        return self._K_S_0
 
-    @solubility.setter
-    def solubility(self, value: float | Callable) -> None:
-        self._solubility = _check_temperature_function("solubility", value)
+    @K_S_0.setter
+    def K_S_0(self, value: float) -> None:
+        if not isinstance(value, float | int) or isinstance(value, bool):
+            raise TypeError(f"K_S_0 must be a float or int, not {type(value).__name__}")
+        if value <= 0:
+            raise ValueError(f"K_S_0 must be positive, not {value}")
+        self._K_S_0 = value
 
     @property
-    def rate_constant(self) -> float | Callable:
+    def E_K_S(self) -> float:
+        return self._E_K_S
+
+    @E_K_S.setter
+    def E_K_S(self, value: float) -> None:
+        if not isinstance(value, float | int) or isinstance(value, bool):
+            raise TypeError(f"E_K_S must be a float or int, not {type(value).__name__}")
+        self._E_K_S = value
+
+    @property
+    def rate_constant(self) -> Value:
         return self._rate_constant
 
     @rate_constant.setter
-    def rate_constant(self, value: float | Callable) -> None:
-        self._rate_constant = _check_temperature_function("rate_constant", value)
+    def rate_constant(self, value: ValueInput) -> None:
+        if isinstance(value, Value):
+            self._rate_constant = value
+        else:
+            self._rate_constant = Value(value)
 
-    def rate(self, T, c_s, c_h) -> ufl.core.expr.Expr:
-        """The net reaction rate.
+    @property
+    def rate_coefficients(self) -> list[Value]:
+        return [self._solubility, self.rate_constant]
+
+    def reaction_term(self) -> ufl.core.expr.Expr:
+        """The net reaction rate ``R`` as a ufl expression.
+
+        The solubility and ``rate_constant`` must already be converted to fenics
+        objects (done by
+        ``HydrogenTransportProblem.convert_reaction_rates_to_fenics_objects``).
+
+        Returns:
+            The net reaction rate to be unpacked into particle sources.
+        """
+        return self.rate(
+            self._concentration(self.solute), self._concentration(self.hydride)
+        )
+
+    def rate(
+        self, c_s: ufl.core.expr.Expr, c_h: ufl.core.expr.Expr
+    ) -> ufl.core.expr.Expr:
+        """The net reaction rate, from the converted solubility and
+        ``rate_constant`` and the given concentrations.
 
         Args:
-            T: The temperature.
             c_s: The solute concentration.
             c_h: The hydride concentration.
 
@@ -127,9 +187,26 @@ class HydrideReaction(ReactionBase):
         """
         raise NotImplementedError
 
-    def _evaluate(self, value: float | Callable, T) -> ufl.core.expr.Expr | float:
-        """A float parameter as is, or a callable parameter evaluated at ``T``."""
-        return value(T) if callable(value) else value
+    def __repr__(self) -> str:
+        return (
+            f"{type(self).__name__}({self}, K_S_0={self.K_S_0}, E_K_S={self.E_K_S}, "
+            f"rate_constant={self.rate_constant})"
+        )
+
+    def _concentration(self, species: Species) -> ufl.core.expr.Expr:
+        """The concentration of a species in the reaction volume, resolved as
+        festim.Value resolves species arguments."""
+        if species.concentration is not None:
+            return species.concentration
+        # discontinuous case: one solution per subdomain
+        return solution_on(species, self.volume)
+
+    def _previous(self, species: Species) -> ufl.core.expr.Expr:
+        """The concentration of a species at the previous time step."""
+        if species.prev_solution is not None:
+            return species.prev_solution
+        # discontinuous case: one previous solution per subdomain
+        return species.subdomain_to_prev_solution[self.volume]
 
 
 class HydrideDissolution(HydrideReaction):
@@ -152,10 +229,14 @@ class HydrideDissolution(HydrideReaction):
         solute: The mobile species holding the hydrogen in solid solution.
         hydride: The immobile species holding the precipitated hydrogen.
         volume: The volume subdomain where the reaction takes place.
-        solubility: The dissolution terminal solid solubility
-            :math:`\\text{TSS}_D`, a float or a callable of the temperature ``T``.
-        rate_constant: The dissolution rate constant :math:`K_D`, a float or a
-            callable of the temperature ``T``.
+        K_S_0: The pre-exponential factor of the dissolution terminal solid
+            solubility :math:`\\text{TSS}_D`, in the units of the
+            concentrations.
+        E_K_S: The activation energy of :math:`\\text{TSS}_D`, in eV.
+        rate_constant: The dissolution rate constant :math:`K_D`.
+        arg_to_species: A dictionary mapping argument names in a callable
+            ``rate_constant`` to festim.Species objects.
+            Defaults to None.
 
     Examples:
 
@@ -174,7 +255,8 @@ class HydrideDissolution(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                solubility=lambda T: 1.02e5 * ufl.exp(-0.37 / (F.k_B * T)),
+                K_S_0=1.02e5,
+                E_K_S=0.37,
                 rate_constant=lambda T: 1.11e3 * ufl.exp(-0.46 / (F.k_B * T)),
             )
             print(reaction)
@@ -189,16 +271,27 @@ class HydrideDissolution(HydrideReaction):
         solute: Species,
         hydride: Species,
         volume: VolumeSubdomain,
-        solubility: float | Callable,
-        rate_constant: float | Callable,
+        K_S_0: float,
+        E_K_S: float,
+        rate_constant: ValueInput,
+        arg_to_species: dict[str, Species] | None = None,
     ) -> None:
         super().__init__(
-            solute, hydride, volume, solubility, rate_constant, dissolves=True
+            solute,
+            hydride,
+            volume,
+            K_S_0,
+            E_K_S,
+            rate_constant,
+            dissolves=True,
+            arg_to_species=arg_to_species,
         )
 
-    def rate(self, T, c_s, c_h) -> ufl.core.expr.Expr:
-        TSS_D = self._evaluate(self.solubility, T)
-        K_D = self._evaluate(self.rate_constant, T)
+    def rate(
+        self, c_s: ufl.core.expr.Expr, c_h: ufl.core.expr.Expr
+    ) -> ufl.core.expr.Expr:
+        TSS_D = self._solubility.fenics_object
+        K_D = self.rate_constant.fenics_object
         return K_D * ufl.max_value(ufl.min_value(TSS_D - c_s, c_h), 0)
 
 
@@ -217,17 +310,20 @@ class HydrideNucleation(HydrideReaction):
         solute: The mobile species holding the hydrogen in solid solution.
         hydride: The immobile species holding the precipitated hydrogen.
         volume: The volume subdomain where the reaction takes place.
-        solubility: The precipitation terminal solid solubility
-            :math:`\\text{TSS}_P`, a float or a callable of the temperature ``T``.
-        rate_constant: The nucleation rate constant :math:`K_N`, a float or a
-            callable of the temperature ``T``.
+        K_S_0: The pre-exponential factor of the precipitation terminal solid
+            solubility :math:`\\text{TSS}_P`, in the units of the
+            concentrations.
+        E_K_S: The activation energy of :math:`\\text{TSS}_P`, in eV.
+        rate_constant: The nucleation rate constant :math:`K_N`.
+        arg_to_species: A dictionary mapping argument names in a callable
+            ``rate_constant`` to festim.Species objects.
+            Defaults to None.
 
     Examples:
 
         .. testcode:: HydrideNucleation
 
             import festim as F
-            import ufl
 
             material = F.Material(D_0=1, E_D=0)
             volume = F.VolumeSubdomain(id=1, material=material)
@@ -239,13 +335,28 @@ class HydrideNucleation(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                solubility=lambda T: 3.08e4 * ufl.exp(-0.26 / (F.k_B * T)),
+                K_S_0=3.08e4,
+                E_K_S=0.26,
                 rate_constant=0.017,
+            )
+            print(reaction)
+
+            # a rate constant depending on the concentrations, e.g. scaled by the
+            # fraction of hydrogen still in solid solution
+            reaction = F.HydrideNucleation(
+                solute=solute,
+                hydride=hydride,
+                volume=volume,
+                K_S_0=3.08e4,
+                E_K_S=0.26,
+                rate_constant=lambda c_s, c_h: 0.017 * c_s / (c_s + c_h),
+                arg_to_species={"c_s": solute, "c_h": hydride},
             )
             print(reaction)
 
         .. testoutput:: HydrideNucleation
 
+            C_SS --> C_prec
             C_SS --> C_prec
     """
 
@@ -254,16 +365,27 @@ class HydrideNucleation(HydrideReaction):
         solute: Species,
         hydride: Species,
         volume: VolumeSubdomain,
-        solubility: float | Callable,
-        rate_constant: float | Callable,
+        K_S_0: float,
+        E_K_S: float,
+        rate_constant: ValueInput,
+        arg_to_species: dict[str, Species] | None = None,
     ) -> None:
         super().__init__(
-            solute, hydride, volume, solubility, rate_constant, dissolves=False
+            solute,
+            hydride,
+            volume,
+            K_S_0,
+            E_K_S,
+            rate_constant,
+            dissolves=False,
+            arg_to_species=arg_to_species,
         )
 
-    def rate(self, T, c_s, c_h) -> ufl.core.expr.Expr:
-        TSS_P = self._evaluate(self.solubility, T)
-        K_N = self._evaluate(self.rate_constant, T)
+    def rate(
+        self, c_s: ufl.core.expr.Expr, c_h: ufl.core.expr.Expr
+    ) -> ufl.core.expr.Expr:
+        TSS_P = self._solubility.fenics_object
+        K_N = self.rate_constant.fenics_object
         return ufl.conditional(ufl.gt(c_s, TSS_P), K_N * (c_s - TSS_P), 0)
 
 
@@ -299,16 +421,20 @@ class HydrideGrowth(HydrideReaction):
         solute: The mobile species holding the hydrogen in solid solution.
         hydride: The immobile species holding the precipitated hydrogen.
         volume: The volume subdomain where the reaction takes place.
-        solubility: The dissolution terminal solid solubility
-            :math:`\\text{TSS}_D`, a float or a callable of the temperature ``T``.
-        rate_constant: The growth rate constant :math:`K_G`, a float or a callable
-            of the temperature ``T``.
+        K_S_0: The pre-exponential factor of the dissolution terminal solid
+            solubility :math:`\\text{TSS}_D`, in the units of the
+            concentrations.
+        E_K_S: The activation energy of :math:`\\text{TSS}_D`, in eV.
+        rate_constant: The growth rate constant :math:`K_G`.
         avrami_exponent: The Avrami exponent :math:`p`. Defaults to 2.5 (platelet
             hydrides).
         hydride_threshold: The hydride concentration above which hydrides are
             considered present and growth is active, in the units of the hydride
             concentration. Defaults to 0. Set it well below any intended seed but
             above the residue left by dissolution (e.g. 1e-8 wt.ppm).
+        arg_to_species: A dictionary mapping argument names in a callable
+            ``rate_constant`` to festim.Species objects.
+            Defaults to None.
 
     Attributes:
         avrami_exponent: The Avrami exponent.
@@ -319,7 +445,6 @@ class HydrideGrowth(HydrideReaction):
         .. testcode:: HydrideGrowth
 
             import festim as F
-            import ufl
 
             material = F.Material(D_0=1, E_D=0)
             volume = F.VolumeSubdomain(id=1, material=material)
@@ -331,7 +456,8 @@ class HydrideGrowth(HydrideReaction):
                 solute=solute,
                 hydride=hydride,
                 volume=volume,
-                solubility=lambda T: 1.02e5 * ufl.exp(-0.37 / (F.k_B * T)),
+                K_S_0=1.02e5,
+                E_K_S=0.37,
                 rate_constant=1.71e-4,
             )
             print(reaction)
@@ -352,15 +478,24 @@ class HydrideGrowth(HydrideReaction):
         solute: Species,
         hydride: Species,
         volume: VolumeSubdomain,
-        solubility: float | Callable,
-        rate_constant: float | Callable,
+        K_S_0: float,
+        E_K_S: float,
+        rate_constant: ValueInput,
         avrami_exponent: float = 2.5,
         hydride_threshold: float = 0.0,
+        arg_to_species: dict[str, Species] | None = None,
     ) -> None:
         self.avrami_exponent = avrami_exponent
         self.hydride_threshold = hydride_threshold
         super().__init__(
-            solute, hydride, volume, solubility, rate_constant, dissolves=False
+            solute,
+            hydride,
+            volume,
+            K_S_0,
+            E_K_S,
+            rate_constant,
+            dissolves=False,
+            arg_to_species=arg_to_species,
         )
 
     @property
@@ -391,9 +526,11 @@ class HydrideGrowth(HydrideReaction):
             raise ValueError(f"hydride_threshold must be non-negative, not {value}")
         self._hydride_threshold = value
 
-    def rate(self, T, c_s, c_h) -> ufl.core.expr.Expr:
-        TSS_D = self._evaluate(self.solubility, T)
-        K_G = self._evaluate(self.rate_constant, T)
+    def rate(
+        self, c_s: ufl.core.expr.Expr, c_h: ufl.core.expr.Expr
+    ) -> ufl.core.expr.Expr:
+        TSS_D = self._solubility.fenics_object
+        K_G = self.rate_constant.fenics_object
         p = self.avrami_exponent
 
         excess = c_s + c_h - TSS_D  # hydrogen above TSS_D, precipitated or not
@@ -408,27 +545,3 @@ class HydrideGrowth(HydrideReaction):
         present = ufl.gt(c_h_n, self.hydride_threshold)
         active = ufl.And(ufl.gt(c_s, TSS_D), present)
         return ufl.conditional(active, K_G * excess * jmak, 0)
-
-    def _previous(self, species: Species) -> ufl.core.expr.Expr:
-        """The concentration of a species at the previous time step."""
-        if species.prev_solution is not None:
-            return species.prev_solution
-        # discontinuous case: one previous solution per subdomain
-        return species.subdomain_to_prev_solution[self.volume]
-
-
-def _check_temperature_function(name: str, value: float | Callable) -> float | Callable:
-    """Check that a parameter is a float or a callable of the temperature only."""
-    if isinstance(value, bool) or not isinstance(value, float | int | Callable):
-        raise TypeError(
-            f"{name} must be a float or a callable of T, not {type(value).__name__}"
-        )
-    if callable(value):
-        code = value.__code__
-        arguments = code.co_varnames[: code.co_argcount]
-        if arguments != ("T",):
-            raise ValueError(
-                f"{name} must be a callable of the temperature T only, not of "
-                f"{arguments}"
-            )
-    return value
