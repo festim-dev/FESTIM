@@ -16,7 +16,16 @@ class HeatTransferProblem(problem.ProblemBase):
         sources=None,
         exports=None,
         settings=None,
+        petsc_options=None,
     ) -> None:
+        """Heat transfer problem.
+
+        Args:
+            petsc_options (dict, optional): PETSc options for the solver, merged
+                with (and overriding) FESTIM's defaults, a direct LU solve with
+                MUMPS. For example ``{"ksp_type": "cg", "pc_type": "hypre"}``.
+                Defaults to None.
+        """
         super().__init__(
             mesh=mesh,
             sources=sources,
@@ -24,6 +33,7 @@ class HeatTransferProblem(problem.ProblemBase):
             subdomains=subdomains,
             boundary_conditions=boundary_conditions,
             settings=settings,
+            petsc_options=petsc_options,
         )
 
         self.initial_condition = initial_condition
