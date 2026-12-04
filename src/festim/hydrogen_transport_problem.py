@@ -23,9 +23,6 @@ from festim import (
 from festim import (
     drift as _drift,
 )
-from festim.reactions import (
-    reaction as _reaction,
-)
 from festim import source as _source
 from festim import (
     species as _species,
@@ -52,14 +49,16 @@ from festim.helpers import (
 from festim.helpers import (
     restrict as _restrict,
 )
+from festim.material import PorousMaterial
 from festim.mixed_dimensional_assembly import (
     custom_assemble_jacobian,
     custom_assemble_residual,
     make_index_sets,
     prune_empty_blocks,
 )
-
-from festim.material import PorousMaterial
+from festim.reactions import (
+    reaction as _reaction,
+)
 
 from .mesh import CoordinateSystem, Mesh
 

@@ -507,7 +507,7 @@ class HydrideGrowth(HydrideReaction):
     def avrami_exponent(self, value: float) -> None:
         if not isinstance(value, float | int) or isinstance(value, bool):
             raise TypeError(
-                f"avrami_exponent must be a float, not {type(value).__name__}"
+                f"avrami_exponent must be a float or int, not {type(value).__name__}"
             )
         if value <= 0:
             raise ValueError(f"avrami_exponent must be positive, not {value}")
@@ -521,7 +521,7 @@ class HydrideGrowth(HydrideReaction):
     def hydride_threshold(self, value: float) -> None:
         if not isinstance(value, float | int) or isinstance(value, bool):
             raise TypeError(
-                f"hydride_threshold must be a float, not {type(value).__name__}"
+                f"hydride_threshold must be a float or int, not {type(value).__name__}"
             )
         if value < 0:
             raise ValueError(f"hydride_threshold must be non-negative, not {value}")

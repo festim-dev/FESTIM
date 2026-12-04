@@ -82,24 +82,24 @@ from .initial_condition import (
     InitialTemperature,
     read_function_from_file,
 )
-from .material import Material, SolubilityLaw, PorousMaterial
+from .material import Material, PorousMaterial, SolubilityLaw
 from .mesh.mesh import Mesh
 from .mesh.mesh_1d import Mesh1D
 from .mesh.mesh_from_xdmf import MeshFromXDMF
 from .plotting import plot
 from .problem import ProblemBase
+from .reactions.hydride_reactions import (
+    HydrideDissolution,
+    HydrideGrowth,
+    HydrideNucleation,
+    HydrideReaction,
+)
 from .reactions.reaction import (
     ArrheniusReaction,
     DecayReaction,
     GenericReaction,
     Reaction,
     ReactionBase,
-)
-from .reactions.hydride_reactions import (
-    HydrideDissolution,
-    HydrideGrowth,
-    HydrideNucleation,
-    HydrideReaction,
 )
 from .settings import Settings
 from .source import HeatSource, ParticleSource, SourceBase

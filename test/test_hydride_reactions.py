@@ -183,7 +183,7 @@ def test_solubility_parameter_accepted(attribute, value):
 @pytest.mark.parametrize("value", ["2.5", True, None])
 def test_avrami_exponent_type_error(value):
     """Test that avrami_exponent rejects non-numeric values."""
-    with pytest.raises(TypeError, match="avrami_exponent must be a float"):
+    with pytest.raises(TypeError, match="avrami_exponent must be a float or int"):
         make(F.HydrideGrowth, avrami_exponent=value)
 
 
@@ -360,7 +360,7 @@ def test_growth_rate_finite_at_full_precipitation():
 @pytest.mark.parametrize("value", ["1e-8", True, None])
 def test_hydride_threshold_type_error(value):
     """Test that hydride_threshold rejects non-numeric values."""
-    with pytest.raises(TypeError, match="hydride_threshold must be a float"):
+    with pytest.raises(TypeError, match="hydride_threshold must be a float or int"):
         make(F.HydrideGrowth, hydride_threshold=value)
 
 
