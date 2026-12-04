@@ -527,6 +527,9 @@ class HydrogenTransportProblem(problem.ProblemBase):
         # filename: the first one to claim it truncates, the rest append as new blocks
         initialised_files = set()
         for export in self.exports:
+            if isinstance(export, exports.DerivedQuantity):
+                # forms are compiled again, from this initialisation's objects
+                export.reset_compiled_forms()
             # if name of species is given then replace with species object. Done first
             # so that the writers below get real Species to work from.
             if hasattr(export, "field"):
@@ -3268,6 +3271,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         # filename: the first one to claim it truncates, the rest append as new blocks
         initialised_files = set()
         for export in self.exports:
+            if isinstance(export, exports.DerivedQuantity):
+                # forms are compiled again, from this initialisation's objects
+                export.reset_compiled_forms()
             if isinstance(export, exports.VolumeQuantity | exports.SurfaceQuantity):
                 export.coordinate_system = self.mesh.coordinate_system
             if isinstance(export, exports.FieldExportBase):

@@ -53,15 +53,5 @@ class TotalSurface(SurfaceQuantity):
                 entity_maps=entity_maps,
             )
 
-        form = self.compiled_form(
-            "total",
-            build,
-            u,
-            ds,
-            entity_maps,
-            restriction,
-            subdomain_id,
-            self.coordinate_system,
-        )
-        self.value = assemble_scalar(form)
+        self.value = assemble_scalar(self.compiled_form("total", build))
         self.data.append(self.value)

@@ -24,7 +24,6 @@ class AverageVolume(VolumeQuantity):
     def compute(self, u, dx, entity_maps=None):
         """Computes the average value of solution function within the defined volume
         subdomain, and appends it to the data list."""
-        dependencies = (dx, self.volume.id, self.coordinate_system)
 
         def build_total():
             weight = self.coordinate_system.integration_weight(dx.ufl_domain())
@@ -34,7 +33,7 @@ class AverageVolume(VolumeQuantity):
             weight = self.coordinate_system.integration_weight(dx.ufl_domain())
             return fem.form(weight * dx(self.volume.id))
 
-        total = self.compiled_form("total", build_total, u, entity_maps, *dependencies)
-        volume = self.compiled_form("volume", build_volume, *dependencies)
+        total = self.compiled_form("total", build_total)
+        volume = self.compiled_form("volume", build_volume)
         self.value = assemble_scalar(total) / assemble_scalar(volume)
         self.data.append(self.value)

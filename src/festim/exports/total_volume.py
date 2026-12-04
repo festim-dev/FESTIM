@@ -35,14 +35,5 @@ class TotalVolume(VolumeQuantity):
             weight = self.coordinate_system.integration_weight(dx.ufl_domain())
             return fem.form(weight * u * dx(self.volume.id), entity_maps=entity_maps)
 
-        form = self.compiled_form(
-            "total",
-            build,
-            u,
-            dx,
-            entity_maps,
-            self.volume.id,
-            self.coordinate_system,
-        )
-        self.value = assemble_scalar(form)
+        self.value = assemble_scalar(self.compiled_form("total", build))
         self.data.append(self.value)

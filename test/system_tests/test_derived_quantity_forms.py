@@ -95,11 +95,9 @@ def _run(make_problem):
 def test_cached_forms_give_the_same_values_as_rebuilt_forms(make_problem, monkeypatch):
     cached = _run(make_problem)
 
-    # rebuild every form at every time step, as before the cache existed
+    # rebuild every form at every time step, as before
     monkeypatch.setattr(
-        F.DerivedQuantity,
-        "compiled_form",
-        lambda self, name, build, *dependencies: build(),
+        F.DerivedQuantity, "compiled_form", lambda self, name, build: build()
     )
     rebuilt = _run(make_problem)
 
@@ -121,12 +119,12 @@ def test_forms_are_compiled_once(make_problem, monkeypatch):
     builds = []
     original = F.DerivedQuantity.compiled_form
 
-    def counting(self, name, build, *dependencies):
+    def counting(self, name, build):
         def counted_build():
             builds.append((self.title, name))
             return build()
 
-        return original(self, name, counted_build, *dependencies)
+        return original(self, name, counted_build)
 
     monkeypatch.setattr(F.DerivedQuantity, "compiled_form", counting)
     model = _run(make_problem)
@@ -139,7 +137,36 @@ def test_forms_are_compiled_once(make_problem, monkeypatch):
         assert len(names) == (2 if "Average" in export.title else 1), export.title
 
 
-def test_form_is_rebuilt_when_a_dependency_changes():
+@pytest.mark.parametrize(
+    "make_problem", [_single_material_problem, _multi_material_problem]
+)
+def test_forms_follow_a_new_initialisation(make_problem):
+    """Initialising a model again creates new solution functions: the forms must be
+    compiled again from them, not reused from the previous run."""
+
+    def new_bc_value(t):
+        return 2 + 3 * t
+
+    model = make_problem()
+    model.initialise()
+    model.run()
+    model.boundary_conditions[0].value = new_bc_value
+    model.initialise()
+    model.run()
+
+    fresh = make_problem()
+    fresh.boundary_conditions[0].value = new_bc_value
+    fresh.initialise()
+    fresh.run()
+
+    for export, fresh_export in zip(model.exports, fresh.exports):
+        scale = np.max(np.abs(fresh_export.data))
+        assert np.allclose(
+            export.data, fresh_export.data, rtol=1e-12, atol=1e-12 * scale
+        ), export.title
+
+
+def test_compiled_form_is_built_once_until_reset():
     class Quantity(F.DerivedQuantity):
         title = "test"
 
@@ -153,12 +180,12 @@ def test_form_is_rebuilt_when_a_dependency_changes():
         builds.append(1)
         return object()
 
-    a, b = object(), object()
-    first = quantity.compiled_form("form", build, a, [b], 1)
-    assert quantity.compiled_form("form", build, a, [b], 1) is first
+    first = quantity.compiled_form("form", build)
+    assert quantity.compiled_form("form", build) is first
     assert len(builds) == 1
-    # a different object, a different list content, or a different value
-    quantity.compiled_form("form", build, object(), [b], 1)
-    quantity.compiled_form("form", build, a, [object()], 1)
-    quantity.compiled_form("form", build, a, [b], 2)
-    assert len(builds) == 4
+    quantity.compiled_form("other form", build)
+    assert len(builds) == 2
+
+    quantity.reset_compiled_forms()
+    assert quantity.compiled_form("form", build) is not first
+    assert len(builds) == 3

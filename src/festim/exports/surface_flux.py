@@ -98,17 +98,5 @@ class SurfaceFlux(SurfaceQuantity):
                 entity_maps=entity_maps,
             )
 
-        form = self.compiled_form(
-            "flux",
-            build,
-            u,
-            ds,
-            entity_maps,
-            restriction,
-            subdomain_id,
-            self.D,
-            self.drift_velocity,
-            self.coordinate_system,
-        )
-        self.value = assemble_scalar(form)
+        self.value = assemble_scalar(self.compiled_form("flux", build))
         self.data.append(self.value)
