@@ -455,8 +455,8 @@ class PorousMaterial(Material):
             )
     """
 
-    def __init__(self, *args, porosity, tortuosity, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, porosity: int | float, tortuosity: int | float, **kwargs):
+        super().__init__(**kwargs)
         self.porosity = porosity
         self.tortuosity = tortuosity
 
