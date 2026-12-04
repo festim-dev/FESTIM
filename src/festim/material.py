@@ -418,6 +418,16 @@ class PorousMaterial(Material):
     Attributes:
         porosity (float): Void-volume fraction.
         tortuosity (float): Tortuosity factor.
+        D_0: Pre-exponential factor of the diffusion coefficient (m2/s).
+        E_D: Activation energy of the diffusion coefficient (eV).
+        K_S_0: Pre-exponential factor of the solubility coefficient.
+        E_K_S: Activation energy of the solubility coefficient (eV).
+        name: Name of the material.
+        thermal_conductivity: Thermal conductivity (W/m/K).
+        density: Density of the material (kg/m3).
+        heat_capacity: Specific heat capacity (J/kg/K).
+        solubility_law: Solubility law (SIEVERT, HENRY or NONE).
+        D: Spatially varying diffusion coefficient (m2/s).
 
     Examples:
         .. testsetup:: PorousMaterial
