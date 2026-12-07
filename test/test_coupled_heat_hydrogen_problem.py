@@ -204,3 +204,43 @@ def test_error_raised_when_both_problems_not_transient():
             heat_problem=test_heat_problem,
             hydrogen_problem=test_hydrogen_problem,
         )
+
+
+def test_each_coupled_problem_keeps_its_own_petsc_options():
+    """The heat problem's petsc_options are used by its solver, and do not leak into
+    the hydrogen problem's solver (both are set up before either is solved)."""
+    heat_problem = F.HeatTransferProblem(
+        mesh=test_mesh,
+        subdomains=test_subdomains,
+        settings=F.Settings(atol=1e-8, rtol=1e-8, final_time=0.2, stepsize=0.1),
+        initial_conditions=[F.InitialTemperature(value=500, volume=test_subdomains[0])],
+        petsc_options={
+            "ksp_type": "gmres",
+            "pc_type": "bjacobi",
+            "sub_pc_type": "jacobi",
+        },
+    )
+    hydrogen_problem = F.HydrogenTransportProblem(
+        mesh=test_mesh,
+        subdomains=test_subdomains,
+        species=[test_H],
+        initial_conditions=[
+            F.InitialConcentration(value=10, species=test_H, volume=test_subdomains[0])
+        ],
+        settings=F.Settings(atol=1e-8, rtol=1e-8, final_time=0.2, stepsize=0.1),
+    )
+    coupled_problem = F.CoupledTransientHeatTransferHydrogenTransport(
+        heat_problem=heat_problem, hydrogen_problem=hydrogen_problem
+    )
+
+    coupled_problem.initialise()
+    coupled_problem.run()
+
+    heat_ksp = heat_problem.solver.solver.getKSP()
+    assert heat_ksp.getType() == "gmres"
+    assert {k.getPC().getType() for k in heat_ksp.getPC().getBJacobiSubKSP()} == {
+        "jacobi"
+    }
+    hydrogen_ksp = hydrogen_problem.solver.solver.getKSP()
+    assert hydrogen_ksp.getType() == "preonly"
+    assert hydrogen_ksp.getPC().getType() == "lu"

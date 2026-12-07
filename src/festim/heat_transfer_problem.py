@@ -28,8 +28,22 @@ class HeatTransferProblem(problem.ProblemBase):
         sources=None,
         exports=None,
         settings=None,
+        petsc_options=None,
         initial_conditions=None,
     ) -> None:
+        """Heat transfer problem.
+
+        Args:
+            initial_condition (festim.InitialTemperature, optional): deprecated,
+                use initial_conditions instead. Defaults to None.
+            petsc_options (dict, optional): PETSc options for the solver, merged
+                with (and overriding) FESTIM's defaults, a direct LU solve with
+                MUMPS. For example ``{"ksp_type": "cg", "pc_type": "hypre"}``.
+                Defaults to None.
+            initial_conditions (list[festim.InitialTemperature], optional): the
+                initial temperatures, each applied on the cells of its own volume
+                subdomain. Defaults to None.
+        """
         super().__init__(
             mesh=mesh,
             sources=sources,
@@ -37,6 +51,7 @@ class HeatTransferProblem(problem.ProblemBase):
             subdomains=subdomains,
             boundary_conditions=boundary_conditions,
             settings=settings,
+            petsc_options=petsc_options,
         )
 
         if initial_condition is not None:

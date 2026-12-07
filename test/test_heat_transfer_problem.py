@@ -876,3 +876,46 @@ def test_initial_conditions_unknown_volume_raises_error():
 
     with pytest.raises(ValueError, match="not a volume subdomain of the problem"):
         my_problem.initialise()
+
+
+def _steady_1d_heat_problem(**kwargs):
+    """Steady 1D conduction between T=300 and T=500: the exact solution is linear."""
+    my_problem = F.HeatTransferProblem(**kwargs)
+    my_problem.mesh = F.Mesh1D(vertices=np.linspace(0, 1, 50))
+    left = F.SurfaceSubdomain1D(id=1, x=0)
+    right = F.SurfaceSubdomain1D(id=2, x=1)
+    mat = F.Material(D_0=1, E_D=0, thermal_conductivity=2.0)
+    vol = F.VolumeSubdomain1D(id=1, borders=[0, 1], material=mat)
+    my_problem.subdomains = [left, right, vol]
+    my_problem.boundary_conditions = [
+        F.FixedTemperatureBC(subdomain=left, value=300),
+        F.FixedTemperatureBC(subdomain=right, value=500),
+    ]
+    my_problem.settings = F.Settings(atol=1e-10, rtol=1e-10, transient=False)
+    return my_problem
+
+
+def test_petsc_options_are_used_by_heat_transfer_problem():
+    my_problem = _steady_1d_heat_problem(
+        petsc_options={"ksp_type": "cg", "pc_type": "bjacobi", "sub_pc_type": "jacobi"}
+    )
+    my_problem.initialise()
+    my_problem.run()
+
+    ksp = my_problem.solver.solver.getKSP()
+    assert ksp.getType() == "cg"
+    assert ksp.getPC().getType() == "bjacobi"
+    sub_types = {k.getPC().getType() for k in ksp.getPC().getBJacobiSubKSP()}
+    assert sub_types == {"jacobi"}
+
+    x = my_problem.u.function_space.tabulate_dof_coordinates()[:, 0]
+    assert np.allclose(my_problem.u.x.array, 300 + 200 * x, rtol=1e-6)
+
+
+def test_heat_transfer_problem_default_solver_is_unchanged():
+    my_problem = _steady_1d_heat_problem()
+    my_problem.initialise()
+
+    ksp = my_problem.solver.solver.getKSP()
+    assert ksp.getType() == "preonly"
+    assert ksp.getPC().getType() == "lu"
