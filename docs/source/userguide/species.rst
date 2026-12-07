@@ -228,6 +228,101 @@ The decay product can be tracked by giving it as ``product``:
 
 For a trapped species to decay as well, define one :class:`festim.DecayReaction` per species.
 
+Hydride precipitation and dissolution
+-------------------------------------
+
+The three mechanisms of the Hydride Nucleation-Growth-Dissolution (HNGD) model :cite:`passelaigue_hngd_2021` are available as reactions between a mobile *solute* species (hydrogen in solid solution) and an immobile *hydride* species (precipitated hydrogen):
+
+.. list-table::
+    :header-rows: 1
+
+    * - Class
+      - Direction
+      - Net rate
+    * - :class:`festim.HydrideDissolution`
+      - hydride → solute
+      - :math:`K_D \max(\min(\text{TSS}_D - c_s, c_h), 0)`
+    * - :class:`festim.HydrideNucleation`
+      - solute → hydride
+      - :math:`K_N (c_s - \text{TSS}_P)` when :math:`c_s > \text{TSS}_P`
+    * - :class:`festim.HydrideGrowth`
+      - solute → hydride
+      - JMAK growth of existing hydrides when :math:`c_s > \text{TSS}_D`
+
+The terminal solid solubility (:math:`\text{TSS}_D` or :math:`\text{TSS}_P`) follows an Arrhenius law given by ``K_S_0`` and ``E_K_S``, as the solubility of a :class:`festim.Material` does.
+The ``rate_constant`` can be a constant or a function of ``T``, ``t``, ``x`` and, through ``arg_to_species``, of species concentrations.
+This is how the composition factors of the full HNGD model (:math:`f_\alpha` and the lever rule :math:`v_0`) are passed in.
+
+As everywhere in FESTIM, concentrations are in m\ :sup:`-3` (see :doc:`units`).
+For hydrogen in zirconium, 1 wt.ppm is about :math:`3.92 \times 10^{24}` m\ :sup:`-3`:
+
+.. testcode:: species
+
+    import ufl
+    from festim import Species, HydrideDissolution, HydrideNucleation, HydrideGrowth, k_B
+
+    wt_ppm = 3.92e24  # hydrogen atoms per m3 for 1 wt.ppm in zirconium
+
+    solute = Species(name="C_SS")
+    hydride = Species(name="C_prec", mobile=False)
+
+    dissolution = HydrideDissolution(
+        solute=solute,
+        hydride=hydride,
+        volume=my_vol,
+        K_S_0=1.02e5 * wt_ppm,
+        E_K_S=0.37,
+        rate_constant=lambda T: 1.11e3 * ufl.exp(-0.46 / (k_B * T)),
+    )
+    nucleation = HydrideNucleation(
+        solute=solute,
+        hydride=hydride,
+        volume=my_vol,
+        K_S_0=3.08e4 * wt_ppm,
+        E_K_S=0.26,
+        # a rate constant depending on the concentrations
+        rate_constant=lambda c_s, c_h: 1.7e-2 * c_s / (c_s + c_h),
+        arg_to_species={"c_s": solute, "c_h": hydride},
+    )
+    growth = HydrideGrowth(
+        solute=solute,
+        hydride=hydride,
+        volume=my_vol,
+        K_S_0=1.02e5 * wt_ppm,
+        E_K_S=0.37,
+        rate_constant=1.7e-4,
+        hydride_threshold=1e-8 * wt_ppm,
+    )
+
+Growth only acts on existing hydrides, so it needs either a nucleation reaction or a small positive initial hydride concentration (a seed).
+It is active where the hydride concentration exceeds ``hydride_threshold`` (in m\ :sup:`-3`): after a complete dissolution the hydride concentration decays towards zero without reaching it, and this residue must not act as a seed.
+The precipitation advancement in the growth rate is evaluated at the previous time step, which keeps Newton from overshooting at the start of growth.
+
+.. warning::
+
+    Hydride precipitation is stiff and switches on and off sharply. The following limitations apply for now:
+
+    - **Oscillations at sharp fronts.** With the default quadrature, the time derivative and the reaction terms couple neighbouring nodes. At a sharp precipitation front, such as in a thermal gradient, the hydride concentration then oscillates and can become strongly negative, and refining the mesh does not help. Lumping the mass matrix removes the oscillations, but FESTIM has no option for it yet. With :class:`festim.HydrogenTransportProblem` and P1 elements, it can be done by putting every volume integral on the vertex quadrature rule:
+
+      .. code-block:: python
+
+          import ufl
+          import festim as F
+
+          class LumpedProblem(F.HydrogenTransportProblem):
+              def define_meshtags_and_measures(self):
+                  super().define_meshtags_and_measures()
+                  self.dx = ufl.Measure(
+                      "dx",
+                      domain=self.mesh.mesh,
+                      subdomain_data=self.volume_meshtags,
+                      metadata={"quadrature_rule": "vertex", "quadrature_degree": 1},
+                  )
+
+    - **Newton stopping too early.** The default ``snes_stol`` stops Newton after the first update when the solution changes little relative to its size, so slow reactions may not evolve. Set ``my_model.petsc_options = {"snes_stol": 0.0}``. The absolute tolerance ``atol`` is a residual norm, so it depends on the concentration units and the cell size: check that it is well below the residual of a time step, or rely on ``rtol``.
+
+    - **Failed time steps abort the run.** A Newton solve that does not converge stops the simulation, even with an adaptive :class:`festim.Stepsize`, whose ``cutback_factor`` only applies after converged steps. Keep the maximum step small enough (e.g. with ``max_stepsize``) that each solve converges.
+
 ------
 Traps
 ------
