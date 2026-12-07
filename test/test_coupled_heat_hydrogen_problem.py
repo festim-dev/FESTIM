@@ -119,7 +119,7 @@ def test_dts_always_the_same():
         settings=F.Settings(
             atol=1, rtol=0.9999, transient=True, stepsize=dt, final_time=1
         ),
-        initial_condition=F.InitialTemperature(value=500, volume=test_subdomains[0]),
+        initial_conditions=[F.InitialTemperature(value=500, volume=test_subdomains[0])],
     )
 
     test_hydrogen_problem = F.HydrogenTransportProblem(
@@ -213,7 +213,7 @@ def test_each_coupled_problem_keeps_its_own_petsc_options():
         mesh=test_mesh,
         subdomains=test_subdomains,
         settings=F.Settings(atol=1e-8, rtol=1e-8, final_time=0.2, stepsize=0.1),
-        initial_condition=F.InitialTemperature(value=500, volume=test_subdomains[0]),
+        initial_conditions=[F.InitialTemperature(value=500, volume=test_subdomains[0])],
         petsc_options={
             "ksp_type": "gmres",
             "pc_type": "bjacobi",
