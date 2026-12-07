@@ -1,18 +1,22 @@
 name: festim2-docs
 channels:
   - conda-forge
-  - defaults
 dependencies:
-  - fenics-dolfinx
-  - matplotlib==3.7.1
+  # Pin python, dolfinx and the MPI implementation: left open, the solver has
+  # to search every python x dolfinx variant x MPI combination, which made
+  # `conda env create` exceed the Read the Docs build time limit.
+  - python=3.12
+  - fenics-dolfinx=0.11
+  - mpich
+  - matplotlib
   - pip>=20.1
   - sphinx
   - folium
-  - numpy==1.24
+  - numpy
   - tqdm
   - scifem>=0.2.8
   - io4dolfinx
-  - h5py =*=mpi_*
+  - h5py =*=mpi_mpich_*
   - sphinx-design
   - sphinxcontrib-bibtex
   - sympy

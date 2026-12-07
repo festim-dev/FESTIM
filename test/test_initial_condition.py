@@ -228,9 +228,15 @@ def test_checkpointing_multiple_species(tmpdir):
     u_ref2.interpolate(f2)
     filename = tmpdir.join("initial_condition.bp")
 
-    io4dolfinx.write_mesh(filename, mesh)
-    io4dolfinx.write_function(filename, u_ref1, name="my_function1", time=0.2)
-    io4dolfinx.write_function(filename, u_ref2, name="my_function2", time=0.3)
+    # io4dolfinx's default backend is h5py since 2.0, but read_function_from_file
+    # reads adios2 by default, so the backend is given explicitly
+    io4dolfinx.write_mesh(filename, mesh, backend="adios2")
+    io4dolfinx.write_function(
+        filename, u_ref1, name="my_function1", time=0.2, backend="adios2"
+    )
+    io4dolfinx.write_function(
+        filename, u_ref2, name="my_function2", time=0.3, backend="adios2"
+    )
 
     # create problem
     my_problem = F.HydrogenTransportProblem()

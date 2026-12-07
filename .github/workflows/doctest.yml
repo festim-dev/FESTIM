@@ -2,16 +2,30 @@ name: Documentation test
 
 on: [push, pull_request]
 
+# a newer push to the same branch or PR cancels the run it replaces; runs on
+# main are never cancelled, so every merged commit gets a full CI result
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   docbuild:
     runs-on: ubuntu-latest
 
-    # conda-forge's MPICH uses the UCX netmod, which probes RDMA devices during
-    # MPI_Init. Some Azure runners expose a MANA verbs device (mana_0) that UCX
-    # fails to open, aborting the process with SIGTERM (exit 143). Restricting
-    # UCX to TCP/shared-memory/self skips that probe.
+    # Some Azure runners expose a MANA verbs device (mana_0) that MPI probes during
+    # MPI_Init and fails to open, aborting the process at random: SIGTERM (exit
+    # 143) with MPICH, MPI_ERR_OTHER (exit 16) with Open MPI. UCX_TLS keeps UCX on
+    # TCP/shared-memory/self. conda-forge now resolves Open MPI, which can also
+    # reach the device through its own UCX, UCC and libfabric (OFI) components,
+    # so the OMPI_MCA_* settings use only its built-in shared-memory and TCP
+    # transports. Each is ignored by the MPI it does not apply to.
     env:
       UCX_TLS: tcp,self,sm
+      OMPI_MCA_pml: ob1
+      OMPI_MCA_btl: self,sm,tcp
+      OMPI_MCA_mtl: ^ofi
+      OMPI_MCA_osc: sm
+      OMPI_MCA_coll: ^ucc
 
     steps:
       - name: Checkout code
@@ -22,6 +36,11 @@ jobs:
         with:
           activate-environment: festim2-docs
           environment-file: docs/environment.yml
+          # conda-forge only, strict priority: mixing in Anaconda's defaults
+          # channel at flexible priority made the solve take ~4 minutes
+          miniforge-version: latest
+          channels: conda-forge
+          channel-priority: strict
 
       - name: Doc Tests
         shell: bash -l {0}

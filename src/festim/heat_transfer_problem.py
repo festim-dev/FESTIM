@@ -1,9 +1,21 @@
+import warnings
+
 import basix
 import ufl
 from dolfinx import fem
 
 from festim import boundary_conditions, exports, helpers, problem
 from festim import source as _source
+from festim.initial_condition import InitialTemperature
+
+
+def _warn_initial_condition_deprecated():
+    warnings.warn(
+        "initial_condition is deprecated, use initial_conditions instead. It takes a "
+        "list of festim.InitialTemperature, one per volume subdomain.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
 
 
 class HeatTransferProblem(problem.ProblemBase):
@@ -16,7 +28,22 @@ class HeatTransferProblem(problem.ProblemBase):
         sources=None,
         exports=None,
         settings=None,
+        petsc_options=None,
+        initial_conditions=None,
     ) -> None:
+        """Heat transfer problem.
+
+        Args:
+            initial_condition (festim.InitialTemperature, optional): deprecated,
+                use initial_conditions instead. Defaults to None.
+            petsc_options (dict, optional): PETSc options for the solver, merged
+                with (and overriding) FESTIM's defaults, a direct LU solve with
+                MUMPS. For example ``{"ksp_type": "cg", "pc_type": "hypre"}``.
+                Defaults to None.
+            initial_conditions (list[festim.InitialTemperature], optional): the
+                initial temperatures, each applied on the cells of its own volume
+                subdomain. Defaults to None.
+        """
         super().__init__(
             mesh=mesh,
             sources=sources,
@@ -24,9 +51,55 @@ class HeatTransferProblem(problem.ProblemBase):
             subdomains=subdomains,
             boundary_conditions=boundary_conditions,
             settings=settings,
+            petsc_options=petsc_options,
         )
 
-        self.initial_condition = initial_condition
+        if initial_condition is not None:
+            if initial_conditions is not None:
+                raise ValueError(
+                    "initial_condition and initial_conditions cannot both be given, "
+                    "use initial_conditions only"
+                )
+            _warn_initial_condition_deprecated()
+            initial_conditions = [initial_condition]
+
+        self.initial_conditions = initial_conditions or []
+
+    @property
+    def initial_conditions(self) -> list[InitialTemperature]:
+        """The initial temperatures, one festim.InitialTemperature per volume
+        subdomain."""
+        return self._initial_conditions
+
+    @initial_conditions.setter
+    def initial_conditions(self, value):
+        if isinstance(value, InitialTemperature):
+            raise TypeError(
+                "initial_conditions must be a list of festim.InitialTemperature "
+                "objects, not a single one. Use [my_initial_temperature]."
+            )
+        value = list(value)
+        if not all(isinstance(ic, InitialTemperature) for ic in value):
+            raise TypeError(
+                "initial_conditions must be a list of festim.InitialTemperature objects"
+            )
+        self._initial_conditions = value
+
+    @property
+    def initial_condition(self) -> InitialTemperature | None:
+        """Deprecated, use initial_conditions instead."""
+        _warn_initial_condition_deprecated()
+        if len(self.initial_conditions) > 1:
+            raise ValueError(
+                "This problem has several initial conditions, use initial_conditions "
+                "instead of initial_condition"
+            )
+        return self.initial_conditions[0] if self.initial_conditions else None
+
+    @initial_condition.setter
+    def initial_condition(self, value):
+        _warn_initial_condition_deprecated()
+        self.initial_conditions = [] if value is None else [value]
 
     @property
     def sources(self):
@@ -150,10 +223,14 @@ class HeatTransferProblem(problem.ProblemBase):
                 )
 
     def create_initial_conditions(self):
-        """For each initial condition, create the value_fenics and assign it to the
-        previous solution of the condition's species."""
+        """For each initial condition, create the expr_fenics and interpolate it on the
+        cells of the condition's volume subdomain in the previous solution.
 
-        if not self.initial_condition:
+        The temperature is continuous, so the nodes shared by two volume subdomains
+        hold a single value: the value of the condition applied last.
+        """
+
+        if not self.initial_conditions:
             return
 
         if not self.settings.transient:
@@ -161,15 +238,20 @@ class HeatTransferProblem(problem.ProblemBase):
                 "Initial conditions can only be defined for transient simulations"
             )
 
-        # create value_fenics for condition
+        for condition in self.initial_conditions:
+            if condition.volume not in self.volume_subdomains:
+                raise ValueError(
+                    f"The volume subdomain {condition.volume.id} of an initial "
+                    "condition is not a volume subdomain of the problem"
+                )
 
-        self.initial_condition.create_expr_fenics(
-            mesh=self.mesh.mesh,
-            function_space=self.function_space,
-        )
+            condition.create_expr_fenics(
+                mesh=self.mesh.mesh,
+                function_space=self.function_space,
+            )
 
-        # assign to previous solution of species
-        self.u_n.interpolate(self.initial_condition.expr_fenics)
+            cells = self.volume_meshtags.find(condition.volume.id)
+            self.u_n.interpolate(condition.expr_fenics, cells0=cells)
 
     def create_formulation(self):
         """Creates the formulation of the model."""
@@ -249,9 +331,12 @@ class HeatTransferProblem(problem.ProblemBase):
 
         for export in self.exports:
             # skip if it isn't time to export
-            if hasattr(export, "times"):
+            if getattr(export, "times", None) is not None:
                 if not helpers.is_it_time_to_export(
-                    current_time=float(self.t), times=export.times
+                    current_time=float(self.t),
+                    times=export.times,
+                    atol=self.settings.export_time_atol,
+                    rtol=self.settings.export_time_rtol,
                 ):
                     continue
             # TODO if export type derived quantity
