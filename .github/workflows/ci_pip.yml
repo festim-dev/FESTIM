@@ -27,7 +27,7 @@ jobs:
           python -m pip install mpich
           python -m pip install \
             --extra-index-url https://shimwell.github.io/wheels \
-            "fenics-dolfinx[petsc4py]"
+            --only-binary petsc,petsc4py "fenics-dolfinx[petsc4py]"
           python -m pip install --no-deps \
             --index-url https://shimwell.github.io/wheels scifem
           python -m pip install adios2-mpi
