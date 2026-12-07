@@ -304,6 +304,9 @@ class HeatTransferProblem(problem.ProblemBase):
 
         initialised_files = set()
         for export in self.exports:
+            if isinstance(export, exports.DerivedQuantity):
+                # forms are compiled again, from this initialisation's objects
+                export.reset_compiled_forms()
             if not isinstance(export, exports.FieldExportBase):
                 continue
             if isinstance(export, exports.TemperatureExport):
