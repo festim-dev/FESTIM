@@ -29,8 +29,8 @@ jobs:
             --extra-index-url https://shimwell.github.io/wheels \
             "fenics-dolfinx[petsc4py]"
           python -m pip install --no-deps \
-            --index-url https://shimwell.github.io/wheels scifem adios2
-          python -m pip install pynacl
+            --index-url https://shimwell.github.io/wheels scifem
+          python -m pip install adios2-mpi
 
       - name: Install FESTIM
         run: python -m pip install ".[test]"
