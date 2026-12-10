@@ -150,6 +150,54 @@ With an adaptive stepsize, tighten the ``milestone_tolerance`` of
 :class:`festim.Stepsize` as well, so that the solver actually lands on the requested
 times.
 
+Surface fluxes
+--------------
+
+:class:`festim.SurfaceFlux` computes the flux of a species through a surface, positive
+when it leaves the domain. It is stored in ``data`` at every timestep, and written to
+``filename`` if one is given. Two methods are available.
+
+``method="gradient"`` (the default) integrates :math:`-D \nabla c \cdot \mathbf{n}`, plus
+the drift part if any, over the surface. With linear elements the gradient is constant
+in each cell, so this is the average flux over the layer of cells along the surface
+rather than the flux through it: particles that accumulate, are produced or are trapped
+in that layer are counted as if they had crossed the surface. The error is first order
+in the mesh size, but it scales with the storage and the sources next to the surface,
+not with the flux itself. A small flux -- permeation to a coolant, the first instants
+of a desorption -- can be wrong by orders of magnitude, and the fluxes of all surfaces
+do not add up to the change of the inventory.
+
+``method="consistent"`` computes the flux that the discrete equations balance at the
+nodes of the surface:
+
+* on a surface with a :class:`festim.FixedConcentrationBC` (strongly imposed), the rate
+  at which the boundary condition removes particles to hold the nodes at their value,
+  or supplies them if it is negative;
+* on a surface with a :class:`festim.ParticleFluxBC` or a
+  :class:`festim.SurfaceReactionBC`, the imposed flux;
+* on a surface with a weakly imposed :class:`festim.FixedConcentrationBC`
+  (``enforce_weakly=True``), the numerical flux of the boundary condition;
+* on a surface without a boundary condition, zero.
+
+The consistent fluxes of all surfaces add up to the volume sources minus the change of
+the inventory (mobile and trapped) over the timestep, divided by the stepsize, to
+solver tolerance. They converge faster than the gradient flux as the mesh is refined,
+and they cost one scalar assembly per export and timestep, without an extra solve:
+
+.. code-block:: python
+
+    my_model.exports = [
+        F.SurfaceFlux(field=H, surface=inlet, method="consistent"),
+        F.SurfaceFlux(field=H, surface=outlet, method="consistent"),
+    ]
+
+The consistent method is available for the exterior surfaces of
+:class:`festim.HydrogenTransportProblem`,
+:class:`festim.HydrogenTransportProblemDiscontinuous` and
+:class:`festim.HydrogenTransportProblemDiscontinuousChangeVar`, in Cartesian coordinates,
+for mobile species without drift terms. Other cases raise an error; use the gradient
+method there.
+
 Deprecated export classes
 -------------------------
 

@@ -39,6 +39,7 @@ from festim.enclosure.enclosure import Enclosure as _Enclosure
 from festim.enclosure.gas_species import GasSpecies as _GasSpecies
 from festim.enclosure.gas_species import create_real_function_space
 from festim.enclosure.openings import EnclosureConnection
+from festim.exports.surface_flux import consistent_flux_form
 from festim.helpers import (
     KSPMonitor,
     SnesMonitor,
@@ -656,6 +657,74 @@ class HydrogenTransportProblem(problem.ProblemBase):
                         kwargs["D"] = kwargs[f"D_{self.species[0].name}"]
                 kwargs["x"] = ufl.SpatialCoordinate(self.mesh.mesh)
                 export.ufl_expr = export.expr(**kwargs)
+
+        self.set_up_consistent_fluxes()
+
+    def set_up_consistent_fluxes(self):
+        """Builds the forms of the ``SurfaceFlux`` exports with
+        ``method="consistent"``. Must be called after the formulation is created."""
+        for export in self.exports:
+            if (
+                isinstance(export, exports.SurfaceFlux)
+                and export.method == "consistent"
+            ):
+                self._check_consistent_flux_supported(export)
+                export.set_consistent_form(*self.consistent_flux_form(export))
+
+    def _check_consistent_flux_supported(self, export: exports.SurfaceFlux):
+        """Raises an error if the consistent flux of ``export`` is not available."""
+        name = f"SurfaceFlux(method='consistent') on surface {export.surface.id}"
+        if self.mesh.coordinate_system != CoordinateSystem.CARTESIAN:
+            raise NotImplementedError(
+                f"{name}: the consistent flux is only implemented in Cartesian "
+                f"coordinates, not {self.mesh.coordinate_system!s}. Use "
+                "method='gradient'"
+            )
+        if not export.field.mobile:
+            raise ValueError(
+                f"{name}: species {export.field.name} is immobile, so it has no flux "
+                "through a surface"
+            )
+        if export.drift_velocity is not None:
+            raise NotImplementedError(
+                f"{name}: the consistent flux is not implemented for species with "
+                f"drift terms ({export.field.name}). Use method='gradient'"
+            )
+
+    def _strong_dirichlet_surfaces(
+        self, species: _species.Species
+    ) -> dict[int, _subdomain.SurfaceSubdomain]:
+        """The surfaces on which ``species`` has a strongly imposed
+        ``FixedConcentrationBC``, by id."""
+        return {
+            bc.subdomain.id: bc.subdomain
+            for bc in self.boundary_conditions
+            if isinstance(bc, boundary_conditions.FixedConcentrationBC)
+            and not bc.enforce_weakly
+            and bc.species == species
+        }
+
+    def consistent_flux_form(
+        self, export: exports.SurfaceFlux
+    ) -> tuple[fem.Form | None, fem.Function]:
+        """The compiled form of the consistent flux of ``export`` and the function the
+        residual is tested with. See :class:`festim.SurfaceFlux`."""
+        surface = export.surface
+        dirichlet_surfaces = self._strong_dirichlet_surfaces(export.field)
+        dirichlet_facets = None
+        if surface.id in dirichlet_surfaces:
+            dirichlet_facets = [
+                self.facet_meshtags.find(surface_id)
+                for surface_id in dirichlet_surfaces
+            ]
+        return consistent_flux_form(
+            residual=self.formulation,
+            function_space=self.function_space,
+            species_space=export.field.sub_function_space,
+            surface_id=surface.id,
+            surface_facets=self.facet_meshtags.find(surface.id),
+            dirichlet_facets=dirichlet_facets,
+        )
 
     def _get_temperature_field_as_function(self) -> dolfinx.fem.Function:
         """Based on the type of the temperature_fenics attribute, converts it as a
@@ -3449,6 +3518,61 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                     kwargs["D"] = kwargs[f"D_{self.species[0].name}"]
                 kwargs["x"] = ufl.SpatialCoordinate(self.mesh.mesh)
                 export.ufl_expr = export.expr(**kwargs)
+
+        self.set_up_consistent_fluxes()
+
+    def consistent_flux_form(
+        self, export: exports.SurfaceFlux
+    ) -> tuple[fem.Form | None, fem.Function]:
+        """The compiled form of the consistent flux of ``export`` and the function the
+        residual is tested with. See :class:`festim.SurfaceFlux`.
+
+        Each volume subdomain has its own residual, so the flux through a surface is
+        computed from the residual of the volume subdomain the surface bounds.
+        """
+        surface, species = export.surface, export.field
+        name = f"SurfaceFlux(method='consistent') on surface {surface.id}"
+        if (
+            isinstance(surface, _subdomain.VolumeSubdomain)
+            or surface.codim(self.mesh.vdim) == 2
+            or surface not in self.surface_to_volume
+        ):
+            raise NotImplementedError(
+                f"{name}: the consistent flux is only implemented for exterior "
+                "surfaces, not for manifolds, their boundaries or interfaces. Use "
+                "method='gradient'"
+            )
+        volume = self.surface_to_volume[surface]
+        if volume not in species.subdomains:
+            raise ValueError(
+                f"{name}: species {species.name} is not defined in volume subdomain "
+                f"{volume.id}, which the surface belongs to"
+            )
+
+        # the nodes a surface shares with another Dirichlet surface of the same volume
+        # subdomain are split between them
+        dirichlet_surfaces = {
+            surface_id: dirichlet_surface
+            for surface_id, dirichlet_surface in self._strong_dirichlet_surfaces(
+                species
+            ).items()
+            if dirichlet_surface.codim(self.mesh.vdim) != 2
+            and self.surface_to_volume.get(dirichlet_surface) == volume
+        }
+        dirichlet_facets = None
+        if surface.id in dirichlet_surfaces:
+            dirichlet_facets = [
+                volume.ft.find(surface_id) for surface_id in dirichlet_surfaces
+            ]
+        return consistent_flux_form(
+            residual=volume.F,
+            function_space=volume.u.function_space,
+            species_space=species.subdomain_to_function_space[volume],
+            surface_id=surface.id,
+            surface_facets=volume.ft.find(surface.id),
+            dirichlet_facets=dirichlet_facets,
+            entity_maps=[sd.cell_map for sd in self.volume_subdomains],
+        )
 
     def post_processing(self):
         # update post-processing solutions (for each species in each subdomain)
