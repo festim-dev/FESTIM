@@ -22,8 +22,11 @@ import dolfinx
 import numpy as np
 import ufl
 from dolfinx.cpp.fem import petsc as _cpp_fem_petsc
-from dolfinx.cpp.la import petsc as _cpp_la_petsc
-from dolfinx.fem.assemble import pack_coefficients, pack_constants
+from dolfinx.fem.assemble import (
+    _assemble_vector_array,
+    pack_coefficients,
+    pack_constants,
+)
 from dolfinx.fem.bcs import bcs_by_block as _bcs_by_block
 from dolfinx.fem.petsc import apply_lifting, assign, set_bc
 
@@ -70,19 +73,6 @@ def prune_empty_blocks(blocks):
     return out
 
 
-def _block_map(
-    V: dolfinx.fem.FunctionSpace,
-) -> tuple[dolfinx.cpp.common.IndexMap, int]:
-    """The C++ index map and block size of ``V``, as PETSc index sets need them.
-
-    ``V.dofmap`` is the same on every supported DOLFINx version for a single cell type.
-    The index map is wrapped in a Python class from DOLFINx PR #4496 on, as
-    ``fenicsx_compat.unwrap_index_map`` handles.
-    """
-    index_map = V.dofmap.index_map
-    return getattr(index_map, "_cpp_object", index_map), V.dofmap.index_map_bs
-
-
 def make_index_sets(a):
     """PETSc index sets of the blocked layout.
 
@@ -97,13 +87,19 @@ def make_index_sets(a):
     Returns:
         A ``(is0, is1)`` tuple of row and column index sets
     """
-    is0 = _cpp_la_petsc.create_index_sets(
-        [_block_map(V) for V in dolfinx.fem.extract_function_spaces(a, 0)]
+    def index_sets(spaces):
+        sets, offset = [], 0
+        for V in spaces:
+            index_map = V.dofmap.index_map
+            size = V.dofmap.index_map_bs * (index_map.size_local + index_map.num_ghosts)
+            sets.append(PETSc.IS().createStride(size, offset, 1, comm=PETSc.COMM_SELF))
+            offset += size
+        return sets
+
+    return (
+        index_sets(dolfinx.fem.extract_function_spaces(a, 0)),
+        index_sets(dolfinx.fem.extract_function_spaces(a, 1)),
     )
-    is1 = _cpp_la_petsc.create_index_sets(
-        [_block_map(V) for V in dolfinx.fem.extract_function_spaces(a, 1)]
-    )
-    return is0, is1
 
 
 def _assemble_blocked_vector(b, L):
