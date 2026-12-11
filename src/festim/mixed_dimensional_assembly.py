@@ -87,6 +87,7 @@ def make_index_sets(a):
     Returns:
         A ``(is0, is1)`` tuple of row and column index sets
     """
+
     def index_sets(spaces):
         sets, offset = [], 0
         for V in spaces:
