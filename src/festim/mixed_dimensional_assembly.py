@@ -29,7 +29,7 @@ from dolfinx.fem.assemble import (
     pack_constants,
 )
 from dolfinx.fem.bcs import bcs_by_block as _bcs_by_block
-from dolfinx.fem.petsc import _extract_function_spaces, apply_lifting, assign, set_bc
+from dolfinx.fem.petsc import apply_lifting, assign, set_bc
 
 try:
     # dolfinx >= 0.12: the C++ assembler takes dof markers, not boundary conditions
@@ -102,10 +102,10 @@ def make_index_sets(a):
         A ``(is0, is1)`` tuple of row and column index sets
     """
     is0 = _cpp_la_petsc.create_index_sets(
-        [_block_map(V) for V in _extract_function_spaces(a, 0)]
+        [_block_map(V) for V in dolfinx.fem.extract_function_spaces(a, 0)]
     )
     is1 = _cpp_la_petsc.create_index_sets(
-        [_block_map(V) for V in _extract_function_spaces(a, 1)]
+        [_block_map(V) for V in dolfinx.fem.extract_function_spaces(a, 1)]
     )
     return is0, is1
 
@@ -228,7 +228,7 @@ def custom_assemble_residual(
         _assemble_blocked_vector(b, residual)
 
     for jacobian in jacobian_groups:
-        cols = _extract_function_spaces(jacobian, 1)
+        cols = dolfinx.fem.extract_function_spaces(jacobian, 1)
         if all(V is None for V in cols):
             continue
         bcs1 = _bcs_by_block(cols, bcs)
@@ -237,7 +237,7 @@ def custom_assemble_residual(
         apply_lifting(b, jacobian, bcs=bcs1, x0=x, alpha=-1.0)
 
     dolfinx.la.petsc._ghost_update(b, PETSc.InsertMode.ADD, PETSc.ScatterMode.REVERSE)
-    bcs0 = _bcs_by_block(_extract_function_spaces(residual_groups[0]), bcs)
+    bcs0 = _bcs_by_block(dolfinx.fem.extract_function_spaces(residual_groups[0]), bcs)
     set_bc(b, bcs0, x0=x, alpha=-1.0)
     dolfinx.la.petsc._ghost_update(
         b, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
