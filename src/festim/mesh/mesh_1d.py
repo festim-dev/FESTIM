@@ -102,8 +102,18 @@ class Mesh1D(Mesh):
         domain = ufl.Mesh(
             basix.ufl.element(basix.ElementFamily.P, "interval", degree, shape=(1,))
         )
+        # ghost the cells sharing a facet across processes, as create_interval and
+        # create_unit_square do: create_mesh defaults to GhostMode.none, which drops
+        # interior facets (interfaces) that lie on a process boundary from dS
+        partitioner = dolfinx.mesh.create_cell_partitioner(
+            dolfinx.mesh.GhostMode.shared_facet
+        )
         return dolfinx.mesh.create_mesh(
-            comm=MPI.COMM_WORLD, cells=cells, x=mesh_points, e=domain
+            comm=MPI.COMM_WORLD,
+            cells=cells,
+            x=mesh_points,
+            e=domain,
+            partitioner=partitioner,
         )
 
     def check_borders(self, volume_subdomains):

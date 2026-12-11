@@ -104,9 +104,38 @@ class SurfaceSubdomain:
                 "No locator function provided for locating boundary facets."
             )
 
-        return dolfinx.mesh.locate_entities_boundary(
-            mesh, mesh.topology.dim - 1, self.locator
-        )
+        fdim = mesh.topology.dim - 1
+        entities = dolfinx.mesh.locate_entities_boundary(mesh, fdim, self.locator)
+        return entities[_cells_per_facet(mesh)[entities] == 1]
+
+
+def _cells_per_facet(mesh: dolfinx.mesh.Mesh) -> np.ndarray:
+    """The number of cells each local facet of ``mesh`` is connected to across all
+    processes, owned and ghost facets alike.
+
+    ``locate_entities_boundary`` decides from the local connectivity whether a facet is
+    on the boundary. That is wrong in parallel when the ghost layer is one-sided, as it
+    can be on a submesh: a facet on a process boundary whose neighbouring cell is not
+    ghosted locally has one local cell and is reported as a boundary facet.
+
+    Args:
+        mesh: a dolfinx mesh object
+
+    Returns:
+        the global number of cells connected to each local facet
+    """
+    tdim = mesh.topology.dim
+    mesh.topology.create_connectivity(tdim, tdim - 1)
+    facet_map = mesh.topology.index_map(tdim - 1)
+    num_owned_cells = mesh.topology.index_map(tdim).size_local
+    counts = dolfinx.la.vector(facet_map)
+    # each owned cell counts once on the process that owns it
+    cell_to_facet = mesh.topology.connectivity(tdim, tdim - 1)
+    owned_cell_facets = cell_to_facet.array[: cell_to_facet.offsets[num_owned_cells]]
+    np.add.at(counts.array, owned_cell_facets, 1.0)
+    counts.scatter_reverse(dolfinx.la.InsertMode.add)
+    counts.scatter_forward()
+    return counts.array
 
 
 class SurfaceSubdomain1D(SurfaceSubdomain):
