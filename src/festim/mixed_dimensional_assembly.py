@@ -23,11 +23,7 @@ import numpy as np
 import ufl
 from dolfinx.cpp.fem import petsc as _cpp_fem_petsc
 from dolfinx.cpp.la import petsc as _cpp_la_petsc
-from dolfinx.fem.assemble import (
-    _assemble_vector_array,
-    pack_coefficients,
-    pack_constants,
-)
+from dolfinx.fem.assemble import pack_coefficients, pack_constants
 from dolfinx.fem.bcs import bcs_by_block as _bcs_by_block
 from dolfinx.fem.petsc import _extract_function_spaces, apply_lifting, assign, set_bc
 
@@ -125,7 +121,7 @@ def _assemble_blocked_vector(b, L):
             if L_ is None:
                 continue
             bx_ = np.zeros((off1 - off0) + (offg1 - offg0), dtype=PETSc.ScalarType)
-            _assemble_vector_array(bx_, L_)
+            dolfinx.fem.assemble_vector(bx_, L_)
             size = off1 - off0
             b_l.array_w[off0:off1] += bx_[:size]
             b_l.array_w[offg0:offg1] += bx_[size:]
