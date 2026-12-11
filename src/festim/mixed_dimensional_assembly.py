@@ -211,15 +211,14 @@ def custom_assemble_residual(
         bcs: the Dirichlet boundary conditions
         _blocks: ownership layout of the blocked vector
     """
-    dolfinx.la.petsc._ghost_update(
-        x, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
-    )
+    x.ghostUpdate(addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD)
     assign(x, u)
     if _blocks is not None:
         b.setAttr("_blocks", _blocks)
         x.setAttr("_blocks", _blocks)
 
-    dolfinx.la.petsc._zero_vector(b)
+    with b.localForm() as b_local:
+        b_local.set(0.0)
     for residual in residual_groups:
         _assemble_blocked_vector(b, residual)
 
@@ -232,12 +231,10 @@ def custom_assemble_residual(
             continue
         apply_lifting(b, jacobian, bcs=bcs1, x0=x, alpha=-1.0)
 
-    dolfinx.la.petsc._ghost_update(b, PETSc.InsertMode.ADD, PETSc.ScatterMode.REVERSE)
+    b.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
     bcs0 = _bcs_by_block(dolfinx.fem.extract_function_spaces(residual_groups[0]), bcs)
     set_bc(b, bcs0, x0=x, alpha=-1.0)
-    dolfinx.la.petsc._ghost_update(
-        b, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
-    )
+    b.ghostUpdate(addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD)
 
 
 def custom_assemble_jacobian(
@@ -260,9 +257,7 @@ def custom_assemble_jacobian(
         bcs: the Dirichlet boundary conditions
         index_sets: the ``(is0, is1)`` returned by :func:`make_index_sets`
     """
-    dolfinx.la.petsc._ghost_update(
-        x, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
-    )
+    x.ghostUpdate(addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD)
     assign(x, u)
     is0, is1 = index_sets
 
