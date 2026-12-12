@@ -105,8 +105,10 @@ class Mesh1D(Mesh):
         # ghost the cells sharing a facet across processes, as create_interval and
         # create_unit_square do: create_mesh defaults to GhostMode.none, which drops
         # interior facets (interfaces) that lie on a process boundary from dS
+        # max_facet_to_cell_links is required from DOLFINx 0.11 (it defaults to 2 in
+        # 0.10): a facet of a 1D mesh is shared by at most two cells
         partitioner = dolfinx.mesh.create_cell_partitioner(
-            dolfinx.mesh.GhostMode.shared_facet
+            dolfinx.mesh.GhostMode.shared_facet, max_facet_to_cell_links=2
         )
         return dolfinx.mesh.create_mesh(
             comm=MPI.COMM_WORLD,
