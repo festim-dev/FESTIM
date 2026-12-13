@@ -294,9 +294,7 @@ def test_manifold_mixing_interior_and_exterior_facets_raises():
 def test_interior_manifold_transient_reaches_steady_state():
     """The same interface, run in time from a zero initial condition.
 
-    A manifold's time derivative is integrated over its submesh and so needs a
-    submesh-resident ``dt``; with the parent-mesh one the form does not compile at all
-    (see ``test_transient_manifold_integrates_dt_exactly``). Left long enough the
+    With both storage and exchange on the interior manifold, the
     transient must land on the closed-form steady state of
     ``test_interior_manifold_matches_analytical_solution``.
     """

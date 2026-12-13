@@ -41,9 +41,7 @@ def rotation(alpha=0.6, gamma=0.4):
     """Rotation about z then about y, so that Gamma's normal is tilted with respect to
     every coordinate axis.
 
-    This matters: under the parent facet measure ``ufl.grad`` of a manifold field
-    happens to give the right answer for an axis-aligned Gamma, and only a tilted one
-    exposes a wrong integration measure.
+    Axis-aligned meshes can hide incorrect coordinate permutations in FFCx.
     """
     ca, sa, cg, sg = np.cos(alpha), np.sin(alpha), np.cos(gamma), np.sin(gamma)
     Rz = np.array([[ca, -sa, 0.0], [sa, ca, 0.0], [0.0, 0.0, 1.0]])
@@ -291,9 +289,7 @@ def test_coupling_source_internal_subdomain():
 def test_codim1_coupling_3d_tilted():
     """A 2D manifold in a 3D mesh, tilted with respect to every coordinate axis.
 
-    This is the case that fails loudly (the manifold field stops converging) if the
-    gradient terms of a codim-1 subdomain are ever integrated over the parent facet
-    measure instead of a measure on the submesh.
+    The convergence rate checks the tangential gradient on rotated facets.
     """
     refinements = [4, 8, 16]
     errors = [run(n, dim=3) for n in refinements]
@@ -364,10 +360,7 @@ def uncoupled(stepsize, final_time, source_value, reactions=None, extra_species=
 def test_transient_manifold_integrates_dt_exactly():
     """A transient manifold must use a timestep living on its own submesh.
 
-    The self terms of a manifold are integrated over its submesh, and a parent-mesh
-    ``fem.Constant`` there does not even compile (FFCx raises an undiagnosable
-    ``UnboundLocalError``). Getting it to compile is not enough though: the mirror has
-    to carry the current value, which a stepsize that keeps growing is what checks.
+    A growing timestep checks that the submesh mirror tracks each update.
 
     With a spatially uniform source ``S`` and no coupling, the manifold field is
     ``c = S t`` and backward Euler integrates it exactly, so the solution reads back
@@ -398,9 +391,6 @@ def test_transient_manifold_integrates_dt_exactly():
 def test_time_dependent_source_on_manifold():
     """An explicitly time-dependent source on a manifold needs a submesh-resident ``t``.
 
-    Same trap as the timestep: the source expression is built once and integrated over
-    the submesh, so the time it closes over cannot be the parent-mesh constant.
-
     ``S = t (1 + x)`` is written in terms of ``x`` deliberately -- naming ``x`` is what
     sends FESTIM down the mapped-expression path, where the time constant is baked into
     the form rather than re-interpolated. Gamma is the plane ``x = 0``, so the source is
@@ -426,10 +416,7 @@ def test_time_dependent_source_on_manifold():
 
 @pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_reaction_on_manifold():
-    """A reaction on a manifold reads the temperature inside a submesh integral.
-
-    The parent-mesh temperature is the third coefficient that cannot appear there, so
-    a manifold carrying a trap is the case that exercises it.
+    """A reaction on a manifold reads the local temperature.
 
     A uniform source ``S`` feeding a first-order trapping reaction gives
     ``c_t' = k (S t - c_t) - p c_t``, whose transient decays like ``exp(-(k + p) t)``
