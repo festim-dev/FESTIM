@@ -1,4 +1,5 @@
 import ufl
+from dolfinx import fem
 from scifem import assemble_scalar
 
 from festim.exports.volume_quantity import VolumeQuantity
@@ -29,8 +30,10 @@ class TotalVolume(VolumeQuantity):
             dx: volume measure of the model
             entity_maps: entity maps relating parent mesh and submesh
         """
-        weight = self.coordinate_system.integration_weight(dx.ufl_domain())
-        self.value = assemble_scalar(
-            weight * u * dx(self.volume.id), entity_maps=entity_maps
-        )
+
+        def build():
+            weight = self.coordinate_system.integration_weight(dx.ufl_domain())
+            return fem.form(weight * u * dx(self.volume.id), entity_maps=entity_maps)
+
+        self.value = assemble_scalar(self.compiled_form("total", build))
         self.data.append(self.value)

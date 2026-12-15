@@ -1,5 +1,8 @@
 import csv
 from abc import ABC, abstractmethod
+from collections.abc import Callable
+
+from dolfinx import fem
 
 
 class DerivedQuantity(ABC):
@@ -20,6 +23,7 @@ class DerivedQuantity(ABC):
         self.t = []
         self.data = []
         self._first_time_export = True
+        self._compiled_forms = {}
 
     @property
     @abstractmethod
@@ -29,6 +33,32 @@ class DerivedQuantity(ABC):
     @abstractmethod
     def compute(self, *args, **kwargs):
         pass
+
+    def compiled_form(self, name: str, build: Callable[[], fem.Form]) -> fem.Form:
+        """The compiled form ``name``, built with ``build`` the first time it is needed.
+
+        Compiling a form costs far more than assembling it, and a derived quantity is
+        computed at every exported time step from the same objects (the solution, the
+        measure, the diffusion coefficient...), whose values are updated in place. So
+        each form is compiled once and kept until :meth:`reset_compiled_forms`, which
+        the problems call when they (re)initialise their exports.
+
+        Args:
+            name: name of the form, for quantities that assemble several forms
+            build: function returning the compiled form
+
+        Returns:
+            the compiled form
+        """
+        if name not in self._compiled_forms:
+            self._compiled_forms[name] = build()
+        return self._compiled_forms[name]
+
+    def reset_compiled_forms(self):
+        """Forgets the compiled forms, so that they are built again from the current
+        solution, measures and coefficients the next time the quantity is computed.
+        """
+        self._compiled_forms = {}
 
     @property
     def filename(self):

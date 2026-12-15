@@ -1,3 +1,4 @@
+from dolfinx import fem
 from scifem import assemble_scalar
 
 from festim.exports.volume_quantity import VolumeQuantity
@@ -23,8 +24,16 @@ class AverageVolume(VolumeQuantity):
     def compute(self, u, dx, entity_maps=None):
         """Computes the average value of solution function within the defined volume
         subdomain, and appends it to the data list."""
-        weight = self.coordinate_system.integration_weight(dx.ufl_domain())
-        self.value = assemble_scalar(
-            weight * u * dx(self.volume.id), entity_maps=entity_maps
-        ) / assemble_scalar(weight * dx(self.volume.id))
+
+        def build_total():
+            weight = self.coordinate_system.integration_weight(dx.ufl_domain())
+            return fem.form(weight * u * dx(self.volume.id), entity_maps=entity_maps)
+
+        def build_volume():
+            weight = self.coordinate_system.integration_weight(dx.ufl_domain())
+            return fem.form(weight * dx(self.volume.id))
+
+        total = self.compiled_form("total", build_total)
+        volume = self.compiled_form("volume", build_volume)
+        self.value = assemble_scalar(total) / assemble_scalar(volume)
         self.data.append(self.value)

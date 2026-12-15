@@ -74,27 +74,29 @@ class SurfaceFlux(SurfaceQuantity):
                 integrated under an id of its own
         """
 
-        # obtain mesh normal from integration domain
-        mesh = ds.ufl_domain()
-        n = ufl.FacetNormal(mesh)
-
-        weight = self.coordinate_system.integration_weight(mesh)
-
-        integrand = -self.D * ufl.dot(ufl.grad(u), n)
         if subdomain_id is None:
             subdomain_id = self.surface.id
 
-        if self.drift_velocity is not None:
-            integrand += u * ufl.dot(self.drift_velocity, n)
+        def build():
+            # obtain mesh normal from integration domain
+            mesh = ds.ufl_domain()
+            n = ufl.FacetNormal(mesh)
 
-        # the weight carries the metric of the coordinate system, so it multiplies the
-        # whole flux density, drift included
-        integrand *= weight
+            weight = self.coordinate_system.integration_weight(mesh)
 
-        self.value = assemble_scalar(
-            fem.form(
+            integrand = -self.D * ufl.dot(ufl.grad(u), n)
+
+            if self.drift_velocity is not None:
+                integrand += u * ufl.dot(self.drift_velocity, n)
+
+            # the weight carries the metric of the coordinate system, so it multiplies
+            # the whole flux density, drift included
+            integrand *= weight
+
+            return fem.form(
                 restrict(integrand, restriction) * ds(subdomain_id),
                 entity_maps=entity_maps,
             )
-        )
+
+        self.value = assemble_scalar(self.compiled_form("flux", build))
         self.data.append(self.value)
