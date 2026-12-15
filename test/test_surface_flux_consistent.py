@@ -124,11 +124,6 @@ def test_consistent_flux_weakly_imposed_dirichlet():
     assert np.isclose(consistent[0].data[-1] + consistent[1].data[-1], S, rtol=1e-10)
 
 
-@pytest.mark.skipif(
-    MPI.COMM_WORLD.size > 1,
-    reason="this 1D two-material problem does not converge in parallel, with or "
-    "without these exports",
-)
 def test_consistent_flux_two_materials_flux_bc():
     """Two materials with an interface, a source, c = 0 on the left and an imposed
     inflow g on the right. The consistent flux is -g on the right, and S + g on the
