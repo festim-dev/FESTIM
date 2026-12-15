@@ -98,7 +98,10 @@ def build(n=20, mesh=None, plane=0.5, swap_declaration_order=False):
     return model, (left, right, gamma), (H_l, H_r, H_g)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
+@pytest.mark.skipif(
+    MPI.COMM_WORLD.size > 1,
+    reason="the solution of an interior manifold is wrong in parallel",
+)
 def test_interior_manifold_matches_analytical_solution():
     """A 1D steady problem across the interface has a closed-form solution.
 
@@ -125,7 +128,6 @@ def test_interior_manifold_matches_analytical_solution():
     assert np.allclose(c_g, 8 / 9, atol=1e-8)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_interior_manifold_ordering_is_independent_of_declaration_order():
     """Which bulk subdomain is "+" must not depend on the order the user declares them.
 
@@ -148,7 +150,6 @@ def test_interior_manifold_ordering_is_independent_of_declaration_order():
     assert np.allclose(results[0][1], results[1][1], atol=1e-12)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_interior_manifold_conserves_particles():
     """What leaves the left bulk enters the manifold and leaves through the right.
 
@@ -190,7 +191,6 @@ def test_interior_manifold_conserves_particles():
     assert np.isclose(into_gamma_from_left, through_left_wall, rtol=1e-6)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_interior_manifold_inside_a_single_subdomain():
     """A manifold can sit inside one volume subdomain rather than between two.
 
@@ -259,7 +259,6 @@ def test_interior_manifold_inside_a_single_subdomain():
     assert np.allclose(c_g, 2.0, atol=1e-8)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_manifold_mixing_interior_and_exterior_facets_raises():
     """A manifold has to be wholly inside the mesh or wholly on its boundary: the two
     need different measures, and one of them would be silently dropped."""
@@ -290,7 +289,6 @@ def test_manifold_mixing_interior_and_exterior_facets_raises():
         model.initialise()
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_interior_manifold_transient_reaches_steady_state():
     """The same interface, run in time from a zero initial condition.
 
@@ -316,7 +314,6 @@ def test_interior_manifold_transient_reaches_steady_state():
     assert np.allclose(c_g, 8 / 9, atol=1e-5)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_source_spanning_both_sides_raises():
     """A single manifold source cannot read both sides: it has no single restriction."""
     model, (_, _, gamma), (H_l, H_r, H_g) = build()
@@ -332,7 +329,6 @@ def test_source_spanning_both_sides_raises():
         model.initialise()
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_interface_and_manifold_on_the_same_facets_raises():
     """A concentration jump or a manifold equation, across a pair of volumes -- not
     both."""
@@ -342,7 +338,6 @@ def test_interface_and_manifold_on_the_same_facets_raises():
         model.initialise()
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_interior_manifold_3d_tilted_mms():
     """MMS on a tilted 2-manifold sandwiched inside a 3D mesh.
 
@@ -657,7 +652,10 @@ def assert_subdomain_data_is_shared(form, name):
             )
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
+@pytest.mark.skipif(
+    MPI.COMM_WORLD.size > 1,
+    reason="the solution of an interior manifold is wrong in parallel",
+)
 def test_two_interior_manifolds_bounding_one_subdomain():
     """A strip between two grain boundaries couples to both at once.
 
@@ -770,7 +768,6 @@ def build_shared_bulk_species(n=12):
     return model, (left, middle, right, gamma), (H_l, H_mr, H_g)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_coupling_reads_the_species_solution_on_the_manifold_s_own_side():
     """``H_mr`` has a solution on the middle strip and another on the right one, and
     the exchange with the manifold reads the middle.
@@ -862,7 +859,10 @@ def build_interface_and_manifold(n=12):
     return model, (left, middle, right, gamma), (H_l, H_mr, H_g)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
+@pytest.mark.skipif(
+    MPI.COMM_WORLD.size > 1,
+    reason="the solution of an interior manifold is wrong in parallel",
+)
 def test_interface_and_interior_manifold_bounding_one_subdomain(recwarn):
     """A strip may have a manifold on one side and an interface on the other.
 
@@ -918,7 +918,6 @@ def test_interface_and_interior_manifold_bounding_one_subdomain(recwarn):
     assert np.allclose(fluxes, fluxes[0], rtol=1e-6)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_species_on_one_side_of_an_interface_warns():
     """A species on exactly one of an interface's subdomains cannot be made continuous
     across it. That is either deliberate -- a species absent from the neighbouring

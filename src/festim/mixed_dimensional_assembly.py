@@ -22,14 +22,13 @@ import dolfinx
 import numpy as np
 import ufl
 from dolfinx.cpp.fem import petsc as _cpp_fem_petsc
-from dolfinx.cpp.la import petsc as _cpp_la_petsc
 from dolfinx.fem.assemble import (
     _assemble_vector_array,
     pack_coefficients,
     pack_constants,
 )
 from dolfinx.fem.bcs import bcs_by_block as _bcs_by_block
-from dolfinx.fem.petsc import _extract_function_spaces, apply_lifting, assign, set_bc
+from dolfinx.fem.petsc import apply_lifting, assign, set_bc
 
 try:
     # dolfinx >= 0.12: the C++ assembler takes dof markers, not boundary conditions
@@ -74,19 +73,6 @@ def prune_empty_blocks(blocks):
     return out
 
 
-def _block_map(
-    V: dolfinx.fem.FunctionSpace,
-) -> tuple[dolfinx.cpp.common.IndexMap, int]:
-    """The C++ index map and block size of ``V``, as PETSc index sets need them.
-
-    ``V.dofmap`` is the same on every supported DOLFINx version for a single cell type.
-    The index map is wrapped in a Python class from DOLFINx PR #4496 on, as
-    ``fenicsx_compat.unwrap_index_map`` handles.
-    """
-    index_map = V.dofmap.index_map
-    return getattr(index_map, "_cpp_object", index_map), V.dofmap.index_map_bs
-
-
 def make_index_sets(a):
     """PETSc index sets of the blocked layout.
 
@@ -101,13 +87,20 @@ def make_index_sets(a):
     Returns:
         A ``(is0, is1)`` tuple of row and column index sets
     """
-    is0 = _cpp_la_petsc.create_index_sets(
-        [_block_map(V) for V in _extract_function_spaces(a, 0)]
+
+    def index_sets(spaces):
+        sets, offset = [], 0
+        for V in spaces:
+            index_map = V.dofmap.index_map
+            size = V.dofmap.index_map_bs * (index_map.size_local + index_map.num_ghosts)
+            sets.append(PETSc.IS().createStride(size, offset, 1, comm=PETSc.COMM_SELF))
+            offset += size
+        return sets
+
+    return (
+        index_sets(dolfinx.fem.extract_function_spaces(a, 0)),
+        index_sets(dolfinx.fem.extract_function_spaces(a, 1)),
     )
-    is1 = _cpp_la_petsc.create_index_sets(
-        [_block_map(V) for V in _extract_function_spaces(a, 1)]
-    )
-    return is0, is1
 
 
 def _assemble_blocked_vector(b, L):
@@ -125,7 +118,7 @@ def _assemble_blocked_vector(b, L):
             if L_ is None:
                 continue
             bx_ = np.zeros((off1 - off0) + (offg1 - offg0), dtype=PETSc.ScalarType)
-            _assemble_vector_array(bx_, L_)
+            dolfinx.fem.assemble_vector(bx_, L_)
             size = off1 - off0
             b_l.array_w[off0:off1] += bx_[:size]
             b_l.array_w[offg0:offg1] += bx_[size:]
@@ -215,20 +208,19 @@ def custom_assemble_residual(
         bcs: the Dirichlet boundary conditions
         _blocks: ownership layout of the blocked vector
     """
-    dolfinx.la.petsc._ghost_update(
-        x, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
-    )
+    x.ghostUpdate(addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD)
     assign(x, u)
     if _blocks is not None:
         b.setAttr("_blocks", _blocks)
         x.setAttr("_blocks", _blocks)
 
-    dolfinx.la.petsc._zero_vector(b)
+    with b.localForm() as b_local:
+        b_local.set(0.0)
     for residual in residual_groups:
         _assemble_blocked_vector(b, residual)
 
     for jacobian in jacobian_groups:
-        cols = _extract_function_spaces(jacobian, 1)
+        cols = dolfinx.fem.extract_function_spaces(jacobian, 1)
         if all(V is None for V in cols):
             continue
         bcs1 = _bcs_by_block(cols, bcs)
@@ -236,12 +228,10 @@ def custom_assemble_residual(
             continue
         apply_lifting(b, jacobian, bcs=bcs1, x0=x, alpha=-1.0)
 
-    dolfinx.la.petsc._ghost_update(b, PETSc.InsertMode.ADD, PETSc.ScatterMode.REVERSE)
-    bcs0 = _bcs_by_block(_extract_function_spaces(residual_groups[0]), bcs)
+    b.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
+    bcs0 = _bcs_by_block(dolfinx.fem.extract_function_spaces(residual_groups[0]), bcs)
     set_bc(b, bcs0, x0=x, alpha=-1.0)
-    dolfinx.la.petsc._ghost_update(
-        b, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
-    )
+    b.ghostUpdate(addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD)
 
 
 def custom_assemble_jacobian(
@@ -264,9 +254,7 @@ def custom_assemble_jacobian(
         bcs: the Dirichlet boundary conditions
         index_sets: the ``(is0, is1)`` returned by :func:`make_index_sets`
     """
-    dolfinx.la.petsc._ghost_update(
-        x, PETSc.InsertMode.INSERT, PETSc.ScatterMode.FORWARD
-    )
+    x.ghostUpdate(addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD)
     assign(x, u)
     is0, is1 = index_sets
 

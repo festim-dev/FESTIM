@@ -102,8 +102,15 @@ class Mesh1D(Mesh):
         domain = ufl.Mesh(
             basix.ufl.element(basix.ElementFamily.P, "interval", degree, shape=(1,))
         )
+        # ghost the cells sharing a facet across processes, as create_interval and
+        # create_unit_square do: create_mesh defaults to GhostMode.none, which drops
+        # interior facets (interfaces) that lie on a process boundary from dS
         return dolfinx.mesh.create_mesh(
-            comm=MPI.COMM_WORLD, cells=cells, x=mesh_points, e=domain
+            comm=MPI.COMM_WORLD,
+            cells=cells,
+            x=mesh_points,
+            e=domain,
+            **_shared_facet_ghosting(),
         )
 
     def check_borders(self, volume_subdomains):
@@ -156,3 +163,24 @@ class Mesh1D(Mesh):
         return super().define_meshtags(
             surface_subdomains, volume_subdomains, interfaces
         )
+
+
+def _shared_facet_ghosting() -> dict:
+    """The keyword arguments of ``dolfinx.mesh.create_mesh`` that ghost the cells
+    sharing a facet across processes.
+
+    DOLFINx 0.10 and 0.11 take a partitioner made by ``create_cell_partitioner``
+    (0.11 requires its ``max_facet_to_cell_links``; 0.10 defaults it to 2). Later
+    versions remove that function and take ``ghost_mode`` directly. A facet of a 1D
+    mesh is shared by at most two cells.
+
+    Returns:
+        the keyword arguments to pass to ``dolfinx.mesh.create_mesh``
+    """
+    ghost_mode = dolfinx.mesh.GhostMode.shared_facet
+    if hasattr(dolfinx.mesh, "create_cell_partitioner"):
+        partitioner = dolfinx.mesh.create_cell_partitioner(
+            ghost_mode, max_facet_to_cell_links=2
+        )
+        return {"partitioner": partitioner}
+    return {"ghost_mode": ghost_mode, "max_facet_to_cell_links": 2}
