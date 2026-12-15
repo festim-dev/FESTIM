@@ -47,6 +47,7 @@ from festim.helpers import (
     is_it_time_to_export,
     keep_petsc_options,
     nmm_interpolate,
+    restore_options_prefix_on_error,
     unique_solver_prefix,
 )
 from festim.helpers import (
@@ -3064,16 +3065,17 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
 
         petsc_options = self.get_petsc_options()
 
-        self.solver = NonlinearProblem(
-            self.forms,
-            [subdomain.u for subdomain in self.volume_subdomains]
-            + [gas_species.solution for gas_species in self.gas_species],
-            bcs=self.bc_forms,
-            J=self.J,
-            petsc_options=petsc_options,
-            petsc_options_prefix=unique_solver_prefix(),
-            kind="mpi",
-        )
+        with restore_options_prefix_on_error():
+            self.solver = NonlinearProblem(
+                self.forms,
+                [subdomain.u for subdomain in self.volume_subdomains]
+                + [gas_species.solution for gas_species in self.gas_species],
+                bcs=self.bc_forms,
+                J=self.J,
+                petsc_options=petsc_options,
+                petsc_options_prefix=unique_solver_prefix(),
+                kind="mpi",
+            )
         keep_petsc_options(self.solver, petsc_options)
 
         if len(self.form_groups) > 1:
