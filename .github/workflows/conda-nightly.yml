@@ -12,12 +12,20 @@ jobs:
     # Only run on the main repo, not on forks
     if: github.repository == 'festim-dev/FESTIM'
 
-    # conda-forge's MPICH uses the UCX netmod, which probes RDMA devices during
-    # MPI_Init. Some Azure runners expose a MANA verbs device (mana_0) that UCX
-    # fails to open, aborting the process with SIGTERM (exit 143). Restricting
-    # UCX to TCP/shared-memory/self skips that probe.
+    # Some Azure runners expose a MANA verbs device (mana_0) that MPI probes during
+    # MPI_Init and fails to open, aborting the process at random: SIGTERM (exit
+    # 143) with MPICH, MPI_ERR_OTHER (exit 16) with Open MPI. UCX_TLS keeps UCX on
+    # TCP/shared-memory/self. conda-forge now resolves Open MPI, which can also
+    # reach the device through its own UCX, UCC and libfabric (OFI) components,
+    # so the OMPI_MCA_* settings use only its built-in shared-memory and TCP
+    # transports. Each is ignored by the MPI it does not apply to.
     env:
       UCX_TLS: tcp,self,sm
+      OMPI_MCA_pml: ob1
+      OMPI_MCA_btl: self,sm,tcp
+      OMPI_MCA_mtl: ^ofi
+      OMPI_MCA_osc: sm
+      OMPI_MCA_coll: ^ucc
 
     steps:
       - name: Checkout repository

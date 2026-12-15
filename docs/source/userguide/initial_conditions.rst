@@ -10,6 +10,7 @@ Initial conditions
 
     my_mat = F.Material(D_0=1, E_D=0.1)
     my_vol = F.VolumeSubdomain(id=1, material=my_mat)
+    my_other_vol = F.VolumeSubdomain(id=2, material=my_mat)
     H = F.Species(name="H")
 
 The initial conditions are essential to transient FESTIM simulations. They describe the mathematical problem at the beginning of the simulation.
@@ -60,7 +61,7 @@ In a multi-material problem, one :class:`festim.InitialConcentration` is needed 
 Initial temperature
 --------------------
 
-For transient :class:`festim.HeatTransferProblem` simulations, the initial temperature is set with the :class:`festim.InitialTemperature` class and passed to the ``initial_condition`` attribute of the heat transfer problem (see :ref:`Temperature <temperature_guide>`).
+For transient :class:`festim.HeatTransferProblem` simulations, the initial temperature is set with the :class:`festim.InitialTemperature` class and passed as a list to the ``initial_conditions`` attribute of the heat transfer problem (see :ref:`Temperature <temperature_guide>`).
 
 .. testcode:: ICs
 
@@ -68,7 +69,7 @@ For transient :class:`festim.HeatTransferProblem` simulations, the initial tempe
 
     my_heat_model = F.HeatTransferProblem()
 
-    my_heat_model.initial_condition = InitialTemperature(value=300, volume=my_vol)
+    my_heat_model.initial_conditions = [InitialTemperature(value=300, volume=my_vol)]
 
 The value can be a function of space:
 
@@ -77,6 +78,24 @@ The value can be a function of space:
     from festim import InitialTemperature
 
     my_ic = InitialTemperature(value=lambda x: 300 + 100 * x[0], volume=my_vol)
+
+Each initial temperature is only applied on its own volume subdomain, so in a multi-material problem a different initial temperature can be given to each volume subdomain:
+
+.. testcode:: ICs
+
+    my_heat_model.initial_conditions = [
+        InitialTemperature(value=300, volume=my_vol),
+        InitialTemperature(value=600, volume=my_other_vol),
+    ]
+
+.. note::
+
+    The temperature is continuous, so the nodes at the interface between two volume subdomains hold a single value: the value of the initial condition that comes last in the list.
+    A jump in the initial temperature is therefore spread over one element.
+
+.. note::
+
+    The ``initial_condition`` attribute (singular) of :class:`festim.HeatTransferProblem` is deprecated.
 
 ----------------------------
 Restarting from a checkpoint
