@@ -1986,6 +1986,11 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             mesh.topology.create_connectivity(tdim - 1, tdim)
             facet_to_cell = mesh.topology.connectivity(tdim - 1, tdim)
             facets = self.facet_meshtags.find(manifold.id)
+            # owned facets only: the meshtags include ghosts, and a ghost facet on the
+            # outer edge of the ghost layer has a single local cell, so it would look
+            # exterior. Keeping only owned facets also counts each one once in the
+            # reductions below
+            facets = facets[facets < mesh.topology.index_map(tdim - 1).size_local]
             # vectorised: the number of cells a facet connects to is the width of
             # its slice in the adjacency list, and there can be tens of thousands
             # of facets in a manifold

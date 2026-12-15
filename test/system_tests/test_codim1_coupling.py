@@ -189,7 +189,6 @@ def _rates(errors, refinements):
     ]
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_codim1_coupling_2d():
     """A 1D manifold in a 2D mesh converges at the expected rate."""
     refinements = [8, 16, 32]
@@ -201,7 +200,6 @@ def test_codim1_coupling_2d():
     assert all(r > 1.9 for r in rates_gam), rates_gam
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_coupling_source_internal_subdomain():
     """Create a simple 2D codim-1 problem to verify codim-1 coupling terms are
     being applied correctly. Compares against a known solution.
@@ -287,7 +285,6 @@ def test_coupling_source_internal_subdomain():
     assert np.allclose(c_g.mean(), 8.0 / 9.0, rtol=1e-6, atol=1e-8)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_codim1_coupling_3d_tilted():
     """A 2D manifold in a 3D mesh, tilted with respect to every coordinate axis.
 
@@ -304,7 +301,6 @@ def test_codim1_coupling_3d_tilted():
     assert all(r > 1.8 for r in rates_gam), rates_gam
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_codim1_coupling_with_advection():
     """Advection along the manifold, on a tilted 3D Gamma."""
     refinements = [4, 8, 16]
@@ -360,7 +356,6 @@ def uncoupled(stepsize, final_time, source_value, reactions=None, extra_species=
     return model, gamma, H_gam
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_transient_manifold_integrates_dt_exactly():
     """A transient manifold must use a timestep living on its own submesh.
 
@@ -394,7 +389,6 @@ def test_transient_manifold_integrates_dt_exactly():
     assert float(model.dt) > 0.05
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_time_dependent_source_on_manifold():
     """An explicitly time-dependent source on a manifold needs a submesh-resident ``t``.
 
@@ -424,7 +418,6 @@ def test_time_dependent_source_on_manifold():
     assert np.allclose(c_gam, expected, rtol=1e-10)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_reaction_on_manifold():
     """A reaction on a manifold reads the temperature inside a submesh integral.
 
@@ -480,7 +473,6 @@ def test_reaction_on_manifold():
     assert np.allclose(c_trapped, expected_trapped, rtol=1e-6)
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_implicit_species_on_manifold():
     """The density of an implicit species must live on the manifold's submesh.
 
@@ -553,7 +545,6 @@ def test_implicit_species_on_manifold():
     assert 0.3 * n_trap < expected_trapped < 0.9 * n_trap
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_implicit_species_shared_across_meshes_raises():
     """One implicit species cannot serve reactions integrated over different meshes.
 
@@ -601,7 +592,6 @@ def test_implicit_species_shared_across_meshes_raises():
         model.initialise()
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_implicit_species_density_on_the_wrong_mesh_raises():
     """A density given as a ready-made fenics object cannot be moved to the submesh.
 
@@ -634,7 +624,6 @@ def test_implicit_species_density_on_the_wrong_mesh_raises():
         model.initialise()
 
 
-@pytest.mark.skipif(MPI.COMM_WORLD.size > 1, reason="serial only for now")
 def test_advection_velocity_is_self_projecting():
     """The normal component of an advection velocity on a manifold does nothing.
 
