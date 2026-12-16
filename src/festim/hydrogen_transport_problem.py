@@ -53,14 +53,13 @@ from festim.helpers import (
 from festim.helpers import (
     restrict as _restrict,
 )
+from festim.material import PorousMaterial
 from festim.mixed_dimensional_assembly import (
     custom_assemble_jacobian,
     custom_assemble_residual,
     make_index_sets,
     prune_empty_blocks,
 )
-
-from festim.material import PorousMaterial
 
 from .mesh import CoordinateSystem, Mesh
 
