@@ -780,7 +780,9 @@ class HydrogenTransportProblem(problem.ProblemBase):
                     "only supported for a single volume subdomain case"
                 )
             D = self.volume_subdomains[0].material.get_diffusion_coefficient(
-                mesh=self.mesh.mesh, temperature=self.temperature_fenics, species=species
+                mesh=self.mesh.mesh,
+                temperature=self.temperature_fenics,
+                species=species,
             )
             return D, None
 
