@@ -287,12 +287,16 @@ def test_arrhenius_flux_follows_coupled_heat_solver(tensor):
         assert flux.value == pytest.approx(expected, rel=1e-10)
 
 
-def permeation(D, n_cells=24):
+def permeation(
+    D, n_cells=24, *, problem=F.HydrogenTransportProblemDiscontinuous, material=None
+):
     """A slab held at 1 and 0 on opposite faces, returning both surface fluxes."""
     mesh = dolfinx.mesh.create_unit_square(MPI.COMM_WORLD, n_cells, n_cells)
+    if material is None:
+        material = F.Material(D_0=np.asarray(D).tolist(), E_D=0.0)
     volume = F.VolumeSubdomain(
         id=1,
-        material=F.Material(D_0=np.asarray(D).tolist(), E_D=0.0),
+        material=material,
         locator=lambda x: np.full_like(x[0], True, dtype=bool),
     )
     left = F.SurfaceSubdomain(id=2, locator=lambda x: np.isclose(x[0], 0))
@@ -303,7 +307,7 @@ def permeation(D, n_cells=24):
         F.SurfaceFlux(field=c, surface=right),
     ]
 
-    model = F.HydrogenTransportProblemDiscontinuous(
+    model = problem(
         mesh=F.Mesh(mesh),
         species=[c],
         subdomains=[volume, left, right],
@@ -319,6 +323,23 @@ def permeation(D, n_cells=24):
     model.initialise()
     model.run()
     return fluxes, c, model
+
+
+@pytest.mark.parametrize(
+    "problem", [F.HydrogenTransportProblem, F.HydrogenTransportProblemDiscontinuous]
+)
+@pytest.mark.parametrize("kind", ["list", "tuple", "array", "direct"])
+def test_porous_tensor_flux(problem, kind):
+    """The exported flux uses the same effective diffusivity as the weak form."""
+    D = np.diag([3.0, 0.5])
+    if kind == "direct":
+        kwargs = {"D": D.tolist()}
+    else:
+        values = {"list": D.tolist(), "tuple": tuple(map(tuple, D)), "array": D}
+        kwargs = {"D_0": values[kind], "E_D": 0.0}
+    material = F.PorousMaterial(porosity=0.5, tortuosity=2.0, **kwargs)
+    fluxes, _, _ = permeation(D, n_cells=6, problem=problem, material=material)
+    assert fluxes[1].value == pytest.approx(3.0 * 0.5 / 2.0, rel=1e-10)
 
 
 def test_anisotropic_surface_flux_diagonal():

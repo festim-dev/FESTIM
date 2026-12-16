@@ -569,7 +569,10 @@ class PorousMaterial(Material):
     def get_D_0(self, species=None):
         """Return the effective pre-exponential diffusion factor corrected for porosity
         and tortuosity."""
-        return super().get_D_0(species=species) * self.porosity / self.tortuosity
+        value = super().get_D_0(species=species)
+        if isinstance(value, (list, tuple)):
+            value = np.asarray(value, dtype=float)
+        return value * self.porosity / self.tortuosity
 
     def get_diffusion_coefficient(self, mesh=None, temperature=None, species=None):
         """Return the effective diffusion coefficient corrected for porosity

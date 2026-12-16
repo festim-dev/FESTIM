@@ -779,9 +779,9 @@ class HydrogenTransportProblem(problem.ProblemBase):
                     "Giving the diffusion coefficient as a function is currently "
                     "only supported for a single volume subdomain case"
                 )
-            D = self.volume_subdomains[0].material.D
-            if isinstance(D, np.ndarray | list | tuple):
-                D = as_fenics_constant(D, self.mesh.mesh)
+            D = self.volume_subdomains[0].material.get_diffusion_coefficient(
+                mesh=self.mesh.mesh, temperature=self.temperature_fenics, species=species
+            )
             return D, None
 
         # a tensor-valued diffusivity needs tensor-valued spaces to hold D_0 and D
