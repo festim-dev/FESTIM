@@ -23,7 +23,6 @@ import numpy as np
 import ufl
 from dolfinx.cpp.fem import petsc as _cpp_fem_petsc
 from dolfinx.fem.assemble import (
-    _assemble_vector_array,
     pack_coefficients,
     pack_constants,
 )
