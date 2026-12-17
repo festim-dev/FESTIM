@@ -6,6 +6,7 @@ from petsc4py import PETSc
 
 import basix
 import dolfinx
+import ffcx
 import numpy as np
 import numpy.typing as npt
 import scifem
@@ -13,6 +14,8 @@ import tqdm.auto
 import ufl
 from dolfinx import fem
 from dolfinx.fem.petsc import NonlinearProblem
+from packaging.version import Version
+from ufl.algorithms.map_integrands import map_integrands
 
 from festim import (
     boundary_conditions,
@@ -67,6 +70,9 @@ __all__ = [
     "HydrogenTransportProblem",
     "HydrogenTransportProblemDiscontinuous",
 ]
+
+
+_SUPPORTS_MANIFOLD_GRADIENTS = Version(ffcx.__version__) >= Version("0.12.0")
 
 
 def _warn_advection_terms_deprecated():
@@ -1659,8 +1665,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
 
                 subdomain.sub_T = sub_T
         else:
-            # a manifold subdomain integrates its gradient terms on its own submesh,
-            # and a fem.Constant bound to the parent mesh cannot appear there
+            # Keep coefficients on the manifold for submesh integrals and exports.
             for subdomain in self.manifold_subdomains:
                 subdomain.sub_T = as_fenics_constant(
                     float(self.temperature_fenics), subdomain.submesh
@@ -1893,11 +1898,10 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             species.subdomain_to_post_processing_solution[subdomain].name = name
 
     def source_integration_mesh(self, source) -> dolfinx.mesh.Mesh:
-        """The mesh the integral carrying ``source`` is assembled over.
+        """Build manifold sources on their submesh and exchange on the parent.
 
-        A source involving only fields of a manifold subdomain is integrated over that
-        manifold's submesh (:meth:`subdomain_measure`); one coupling the manifold to
-        the bulk is a facet integral of the parent mesh (:meth:`facet_measure`).
+        Submesh coefficients work with both the legacy cell integral and the
+        parent facet integral supported by FFCx 0.12.
         """
         if self.is_manifold_self_source(source):
             return source.volume.submesh
@@ -1909,9 +1913,6 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         """For each source create the value_fenics."""
         for source in self._unpacked_sources:
             if isinstance(source, _source.ParticleSource):
-                # a self source on a manifold is integrated over its submesh, so its
-                # time and temperature must live there; a coupling source is integrated
-                # on the parent mesh and keeps the parent-mesh ones
                 if self.is_manifold_self_source(source):
                     t = self.subdomain_time(source.volume)
                     temperature = self.subdomain_temperature(source.volume)
@@ -1986,20 +1987,14 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         bc.create_value_ufl(temperature=temperature)
 
     def subdomain_measure(self, subdomain: _subdomain.VolumeSubdomain):
-        """The measure the *self* terms of ``subdomain`` are integrated over.
+        """Integrate each subdomain once, including a multi-grain manifold.
 
-        Self terms are the ones that only involve fields living on ``subdomain``: the
-        time derivative, diffusion, advection, reactions and sources that do not reach
-        across meshes. For a manifold (codim-1) subdomain they are integrated over its
-        own submesh, which is what makes ``ufl.grad`` mean the tangential gradient (see
-        the docs and issue #1208) and what makes the formulation identical whether the
-        manifold sits on the boundary of the domain or between two volume subdomains.
-
-        Terms coupling a manifold to the bulk cannot use this measure -- a bulk field
-        cannot be resolved inside a codim-1 integral -- and use
-        :meth:`facet_measure` instead.
+        FFCx 0.12 supports tangential gradients on parent facets (FEniCS/ffcx#879).
+        Older compilers need a cell integral on the manifold submesh.
         """
         if subdomain.codim(self.mesh.vdim) == 1:
+            if _SUPPORTS_MANIFOLD_GRADIENTS:
+                return self.facet_measure(subdomain)(subdomain.id)
             return ufl.Measure("dx", domain=subdomain.submesh)
         return self.dx(subdomain.id)
 
@@ -2153,13 +2148,14 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         lies on both sides there is nothing to order, because the bulk field is
         single-valued across the facet.
 
-        Beyond two adjacent subdomains there is one pair *per side*, tagged with the ids
-        allocated by :meth:`_allocate_manifold_side_ids`.
+        Beyond two adjacent subdomains, each side gets a separate coupling id.
+        Self terms need the full network once under the original manifold id.
         """
         volumes = self.manifold_to_volumes[manifold]
+        sides = []
         if len(volumes) > 2:
             facets = self.facet_meshtags.find(manifold.id)
-            return [
+            sides = [
                 (
                     self._manifold_side_ids[manifold][volume],
                     _subdomain.compute_one_sided_interior_facet_data(
@@ -2168,7 +2164,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                 )
                 for volume in volumes
             ]
-        if len(volumes) == 2:
+            if not _SUPPORTS_MANIFOLD_GRADIENTS:
+                return sides
+        elif len(volumes) == 2:
             return [
                 _subdomain.compute_ordered_interior_facet_data(
                     self.volume_meshtags,
@@ -2178,9 +2176,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                     volumes[1],
                 )
             ]
-        # one subdomain on both sides: either restriction reads the same value, so the
-        # entities are taken in whatever order DOLFINx gives them
+        # No ordering is needed for the manifold field or a continuous bulk field.
         return [
+            *sides,
             (
                 manifold.id,
                 fem.compute_integration_domains(
@@ -2188,7 +2186,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                     self.mesh.mesh.topology,
                     self.facet_meshtags.find(manifold.id),
                 ),
-            )
+            ),
         ]
 
     def coupling_measure_id(
@@ -2355,12 +2353,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
     def create_submesh_time_constants(self):
         """Mirrors ``t`` and ``dt`` onto the submesh of every manifold subdomain.
 
-        The self terms of a manifold are integrated over its own submesh (see
-        :meth:`subdomain_measure`) and every coefficient of such an integral must live
-        on that submesh: a ``fem.Constant`` bound to the parent mesh makes the integral
-        mixed-dimensional and fails inside FFCx with an undiagnosable
-        ``UnboundLocalError``. The mirrors are kept in sync by
-        :meth:`update_submesh_time_constants`.
+        Older FFCx versions require all coefficients of a submesh integral to
+        live there. Keep the same coefficient domains on both assembly paths.
+        :meth:`update_submesh_time_constants` synchronises the mirrors.
         """
         for subdomain in self.manifold_subdomains:
             subdomain.sub_t = as_fenics_constant(float(self.t), subdomain.submesh)
@@ -2421,10 +2416,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
     def create_implicit_species_value_fenics(self):
         """For each implicit species, create the value_fenics.
 
-        The density of an implicit species consumed by a reaction on a manifold
-        subdomain appears in an integral over that manifold's submesh, so like every
-        other coefficient of such an integral it has to be built there rather than on
-        the parent mesh (see :meth:`create_submesh_time_constants`).
+        Build the density on the same mesh as the reaction coefficients.
         """
         species_to_mesh = {}
         for reaction in self.reactions:
@@ -2492,7 +2484,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
 
     def diffusion_coefficient(self, subdomain: _subdomain.VolumeSubdomain, species):
         """The diffusion coefficient of ``species`` for the gradient terms of
-        ``subdomain``, defined on the mesh those terms are integrated over."""
+        ``subdomain``, defined on the mesh of the species."""
         if subdomain.codim(self.mesh.vdim) == 1:
             # coefficients in a submesh integral must live on that submesh
             return subdomain.material.get_diffusion_coefficient(
@@ -2503,34 +2495,16 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         )
 
     def create_subdomain_formulation(self, subdomain: _subdomain.VolumeSubdomain):
-        """Creates the variational formulation for each subdomain and stores it in
-        ``subdomain.F`` and, for a manifold subdomain, ``subdomain.F_submesh``.
-
-        Terms are split by whether they reach across meshes. *Self* terms -- the time
-        derivative, diffusion, advection, reactions and sources involving only fields of
-        ``subdomain`` -- are integrated over :meth:`subdomain_measure`, which for a
-        manifold subdomain is its own submesh. *Coupling* terms, which mix a manifold
-        field with a bulk field, cannot live there (a bulk function cannot be resolved
-        inside a codim-1 integral) and use :meth:`facet_measure` on the parent mesh.
-
-        For a regular volume subdomain both measures are on the parent mesh and the
-        whole formulation ends up in ``subdomain.F``. For a manifold subdomain they are
-        measures on two different meshes, which DOLFINx cannot compile into a single
-        form, so the self terms are kept apart in ``subdomain.F_submesh`` and assembled
-        as a separate group.
-
-        Args:
-            subdomain (F.VolumeSubdomain): a subdomain of the geometry
-        """
+        """Build the parent residual and any integrals on the manifold submesh."""
         is_manifold = subdomain.codim(self.mesh.vdim) == 1
         dx = self.subdomain_measure(subdomain)
+        # Coordinates inside a tangential gradient belong to the manifold.
         integration_mesh = subdomain.submesh if is_manifold else self.mesh.mesh
-        # the self terms are integrated over subdomain's own mesh, so their coefficients
-        # must live there too -- for a manifold that is its submesh, not the parent mesh
         dt = self.subdomain_dt(subdomain) if self.settings.transient else None
 
         self_form = 0
-        form_coupling = 0
+        submesh_form = 0
+        parent_form = 0
         # add diffusion and time derivative for each species
         for spe in self.species:
             if subdomain not in spe.subdomains:
@@ -2603,15 +2577,14 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                     mesh=integration_mesh,
                 )
 
-        # add fluxes. These are always parent-mesh integrals: a flux on a manifold
-        # subdomain mixes the bulk and manifold fields, so it goes into form_coupling
+        # Fluxes coupling bulk and manifold fields always use the parent mesh.
         for bc in self._unpacked_bcs:
             if isinstance(bc, boundary_conditions.ParticleFluxBC):
                 # check that the bc is applied on a surface belonging to this subdomain
                 target, measure, restriction = self.flux_bc_target(bc)
                 if subdomain == target:
                     v = bc.species.subdomain_to_test_function[subdomain]
-                    form_coupling -= (
+                    parent_form -= (
                         self.restrict(bc.value_fenics, restriction)
                         * self.restrict(v, restriction)
                         * measure
@@ -2627,13 +2600,17 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                     D = subdomain.material.get_diffusion_coefficient(
                         self.mesh.mesh, self.temperature_fenics, bc.species
                     )
-                    form_coupling += bc.weak_formulation(u, v, self.ds, D)
+                    parent_form += bc.weak_formulation(u, v, self.ds, D)
 
             # let drift carry the species out where the user says it flows out
             if isinstance(bc, boundary_conditions.OutflowBC):
                 outflow = self.outflow_form(bc, subdomain)
                 if outflow is not None:
-                    self_form += outflow
+                    # The boundary of a manifold has codimension two in the parent.
+                    if is_manifold:
+                        submesh_form += outflow
+                    else:
+                        parent_form += outflow
 
         # add volumetric sources
         # reactions are expanded into particle sources (_unpacked_sources, see
@@ -2648,7 +2625,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                 # half that feeds the manifold. It must be integrated on the parent
                 # mesh, and restricted to the side the bulk species lives on
                 restriction = self.restriction_of(subdomain, bulk)
-                form_coupling -= (
+                parent_form -= (
                     self.restrict(source.value.fenics_object, restriction)
                     * self.restrict(v, restriction)
                     * self.coupling_measure(subdomain, bulk)
@@ -2656,19 +2633,23 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             else:
                 self_form -= source.value.fenics_object * v * dx
 
-        # store the form(s) in the subdomain object
-        if is_manifold:
-            subdomain.F = form_coupling
-            # self_form is still the integer 0 if the manifold carries no equation of
-            # its own, in which case there is nothing to assemble over the submesh
-            subdomain.F_submesh = (
-                self_form
-                if isinstance(self_form, ufl.Form) and self_form.arguments()
-                else None
-            )
+        if is_manifold and dx.integral_type() == "cell":
+            submesh_form += self_form
         else:
-            subdomain.F = self_form + form_coupling
-            subdomain.F_submesh = None
+            if dx.integral_type() == "interior_facet" and isinstance(
+                self_form, ufl.Form
+            ):
+                # The manifold field is single-valued. Pick one parent cell for
+                # the geometry, independently of the restrictions on bulk exchange.
+                self_form = map_integrands(lambda expr: expr("+"), self_form)
+            parent_form += self_form
+
+        subdomain.F = parent_form
+        subdomain.F_submesh = (
+            submesh_form
+            if isinstance(submesh_form, ufl.Form) and submesh_form.arguments()
+            else None
+        )
 
     def link_enclosures(self):
         """Validates the enclosures and resolves the links between them, their surfaces
@@ -3018,7 +2999,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
             gas_species.solution for gas_species in self.gas_species
         ]
 
-        # a manifold subdomain contributes a second residual, integrated over its own
+        # A manifold with submesh integrals contributes a second residual on its own
         # submesh; DOLFINx compiles one integration domain per form, so it is kept as a
         # separate group and summed into the residual and Jacobian at assembly time
         submesh_forms = [
@@ -3128,8 +3109,8 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
     def _setup_mixed_dimensional_assembly(self):
         """Make the solver sum the residual and Jacobian over all form groups.
 
-        ``NonlinearProblem`` assembles a single group; with a manifold subdomain the
-        formulation spans two integration domains and therefore two groups, so the SNES
+        ``NonlinearProblem`` assembles a single group. When the formulation spans
+        both parent and submesh integration domains, the SNES
         callbacks are replaced by ones that accumulate both. The problem was built from
         the first (parent-mesh) group, which sets the block layout and the sparsity
         pattern.
