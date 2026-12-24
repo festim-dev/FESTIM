@@ -109,3 +109,33 @@ def test_integration_with_HTransportProblem(pressure):
     assert my_bc.value_fenics is not None
 
     my_model.run()
+
+
+@pytest.mark.parametrize("temperature", [550.0, lambda x: 500.0 + 100 * x[0]])
+def test_zero_activation_energy(temperature):
+    """Test that HenrysBC works with E_H=0 and a constant pressure, for which ufl
+    simplifies the value of the boundary condition to a float."""
+    subdomain = F.SurfaceSubdomain1D(1, x=1)
+    dummy_mat = F.Material(1.0, 0.0, "dummy")
+    vol_subdomain = F.VolumeSubdomain1D(1, borders=[0, 1], material=dummy_mat)
+
+    mesh = dolfinx.mesh.create_unit_interval(MPI.COMM_WORLD, 10)
+    my_model = F.HydrogenTransportProblem(
+        mesh=F.Mesh(mesh), subdomains=[vol_subdomain, subdomain]
+    )
+    my_model.species = [F.Species("H")]
+    my_bc = F.HenrysBC(
+        subdomain=subdomain,
+        H_0=2.0,
+        E_H=0.0,
+        pressure=100,
+        species=my_model.species[0],
+    )
+    my_model.boundary_conditions = [my_bc]
+    my_model.temperature = temperature
+    my_model.settings = F.Settings(atol=1e-10, rtol=1e-10, transient=False)
+
+    my_model.initialise()
+    my_model.run()
+
+    assert np.allclose(my_model.species[0].post_processing_solution.x.array, 2.0 * 100)
