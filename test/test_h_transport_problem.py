@@ -2061,3 +2061,38 @@ def test_collapsed_dofs_is_one_flat_array(dofs):
 
     # TEST
     np.testing.assert_array_equal(flat, [3, 1, 4, 5])
+
+
+@pytest.mark.parametrize(
+    "temperature",
+    [
+        lambda t: 500 + 100 * t,
+        lambda x, t: 500 + 100 * t + 0 * x[0],
+    ],
+    ids=["constant_in_space", "function_of_space"],
+)
+def test_change_of_var_conserves_inventory_with_transient_temperature(temperature):
+    """With no flux through the boundaries the concentration cannot change, even if the
+    temperature, and therefore the solubility, does (issue #956)"""
+    my_model = F.HydrogenTransportProblemDiscontinuousChangeVar()
+    my_model.mesh = F.Mesh1D(np.linspace(0, 1, 11))
+    material = F.Material(D_0=1, E_D=0, K_S_0=1, E_K_S=0.2)
+    volume = F.VolumeSubdomain1D(id=1, borders=[0, 1], material=material)
+    left = F.SurfaceSubdomain1D(id=1, x=0)
+    my_model.subdomains = [volume, left]
+
+    H = F.Species("H")
+    my_model.species = [H]
+    my_model.temperature = temperature
+    my_model.settings = F.Settings(atol=1e-10, rtol=1e-10, final_time=1, stepsize=0.25)
+
+    my_model.initialise()
+
+    # uniform initial concentration of 2: the solved variable is c / K_S(T(t=0))
+    K_S_initial = np.exp(-0.2 / (F.k_B * 500))
+    my_model.u_n.x.array[:] = 2 / K_S_initial
+
+    my_model.run()
+
+    computed = H.post_processing_solution.x.array
+    np.testing.assert_allclose(computed, 2, rtol=1e-8)

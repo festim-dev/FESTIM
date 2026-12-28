@@ -3710,6 +3710,34 @@ class HydrogenTransportProblemDiscontinuousChangeVar(HydrogenTransportProblem):
 
         super().initialise()
 
+    def define_temperature(self):
+        super().define_temperature()
+
+        # temperature of the previous time step, needed to evaluate the solubility
+        # that goes with the previous solution in the time derivative
+        if isinstance(self.temperature_fenics, fem.Function):
+            self.temperature_fenics_previous = fem.Function(
+                self.temperature_fenics.function_space
+            )
+            self.temperature_fenics_previous.x.array[:] = (
+                self.temperature_fenics.x.array
+            )
+        else:
+            self.temperature_fenics_previous = as_fenics_constant(
+                float(self.temperature_fenics), self.mesh.mesh
+            )
+
+    def iterate(self):
+        super().iterate()
+
+        # update previous temperature, at the same time as the previous solution
+        if isinstance(self.temperature_fenics, fem.Function):
+            self.temperature_fenics_previous.x.array[:] = (
+                self.temperature_fenics.x.array
+            )
+        else:
+            self.temperature_fenics_previous.value = self.temperature_fenics.value
+
     def create_sources_from_reactions(self):
         # this problem uses a change of variable (u * K_S) for mobile species, so
         # reactions cannot be expressed as plain particle sources and are instead
@@ -3737,8 +3765,11 @@ class HydrogenTransportProblemDiscontinuousChangeVar(HydrogenTransportProblem):
                     K_S = vol.material.get_solubility_coefficient(
                         self.mesh.mesh, self.temperature_fenics, spe
                     )
+                    K_S_n = vol.material.get_solubility_coefficient(
+                        self.mesh.mesh, self.temperature_fenics_previous, spe
+                    )
                     c = u * K_S
-                    c_n = u_n * K_S
+                    c_n = u_n * K_S_n
                 else:
                     c = u
                     c_n = u_n
