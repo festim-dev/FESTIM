@@ -1,4 +1,5 @@
 import ufl
+from dolfinx import default_scalar_type, fem
 
 from festim import k_B
 from festim.boundary_conditions import FixedConcentrationBC
@@ -8,7 +9,14 @@ from festim.enclosure.gas_species import GasSpecies
 def sieverts_law(T, S_0, E_S, pressure):
     """Applies the Sieverts law to compute the concentration at the boundary."""
     S = S_0 * ufl.exp(-E_S / k_B / T)
-    return S * pressure**0.5
+    value = S * pressure**0.5
+    if isinstance(value, float) and isinstance(T, ufl.core.expr.Expr):
+        # with E_S = 0 and a constant pressure, ufl simplifies the value to a float,
+        # which cannot be interpolated, so it is made a constant on the mesh of T
+        value = fem.Constant(
+            ufl.domain.extract_unique_domain(T), default_scalar_type(value)
+        )
+    return value
 
 
 class SievertsBC(FixedConcentrationBC):
