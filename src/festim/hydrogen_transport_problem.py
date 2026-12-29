@@ -1208,9 +1208,11 @@ class HydrogenTransportProblem(problem.ProblemBase):
                 if not spe.mobile:
                     not_defined_in_volume = self.volume_subdomains.copy()
                     for vol in self.volume_subdomains:
-                        # check reactions
+                        # check reactions involving this species
                         for reaction in self.reactions:
-                            if vol == reaction.volume:
+                            if vol == reaction.volume and (
+                                spe in reaction.reactant or spe in reaction.product
+                            ):
                                 if vol in not_defined_in_volume:
                                     not_defined_in_volume.remove(vol)
 
@@ -3826,13 +3828,11 @@ class HydrogenTransportProblemDiscontinuousChangeVar(HydrogenTransportProblem):
                     for vol in self.volume_subdomains:
                         # check reactions
                         for reaction in self.reactions:
-                            if (
-                                spe in reaction.product
-                            ):  # TODO we probably need this in HydrogenTransportProblem
-                                # too no?
-                                if vol == reaction.volume:
-                                    if vol in not_defined_in_volume:
-                                        not_defined_in_volume.remove(vol)
+                            if vol == reaction.volume and (
+                                spe in reaction.reactant or spe in reaction.product
+                            ):
+                                if vol in not_defined_in_volume:
+                                    not_defined_in_volume.remove(vol)
 
                     # add c = 0 to formulation where needed
                     for vol in not_defined_in_volume:
