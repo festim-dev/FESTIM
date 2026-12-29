@@ -1,22 +1,13 @@
-import ufl
-from dolfinx import default_scalar_type, fem
-
-from festim import k_B
 from festim.boundary_conditions import FixedConcentrationBC
 from festim.enclosure.gas_species import GasSpecies
+from festim.helpers import arrhenius_law, as_constant_on_domain_of
 
 
 def sieverts_law(T, S_0, E_S, pressure):
     """Applies the Sieverts law to compute the concentration at the boundary."""
-    S = S_0 * ufl.exp(-E_S / k_B / T)
-    value = S * pressure**0.5
-    if isinstance(value, float) and isinstance(T, ufl.core.expr.Expr):
-        # with E_S = 0 and a constant pressure, ufl simplifies the value to a float,
-        # which cannot be interpolated, so it is made a constant on the mesh of T
-        value = fem.Constant(
-            ufl.domain.extract_unique_domain(T), default_scalar_type(value)
-        )
-    return value
+    # the square root of a plain number is taken before it is made a constant: ufl would
+    # otherwise raise the quadrature degree of the forms the value ends up in
+    return arrhenius_law(S_0, E_S, T) * as_constant_on_domain_of(pressure**0.5, T)
 
 
 class SievertsBC(FixedConcentrationBC):
@@ -71,8 +62,6 @@ class SievertsBC(FixedConcentrationBC):
     def __init__(
         self, subdomain, S_0, E_S, pressure, species, enforce_weakly=False, penalty=None
     ) -> None:
-        # TODO find a way to have S_0 and E_S as fem.Constant
-        # maybe in create_value()
         self.S_0 = S_0
         self.E_S = E_S
         self.pressure = pressure

@@ -1,9 +1,8 @@
-import ufl
 from dolfinx import fem
 
-from festim import k_B
 from festim.boundary_conditions import ParticleFluxBC
 from festim.enclosure.gas_species import GasSpecies
+from festim.helpers import arrhenius_law, as_constant_on_domain_of
 
 
 class SurfaceReactionBCpartial(ParticleFluxBC):
@@ -55,15 +54,15 @@ class SurfaceReactionBCpartial(ParticleFluxBC):
         super().__init__(subdomain=subdomain, value=None, species=species)
 
     def create_value_fenics(self, mesh, temperature, t: fem.Constant):
-        kr = self.k_r0 * ufl.exp(-self.E_kr / (k_B * temperature))
-        kd = self.k_d0 * ufl.exp(-self.E_kd / (k_B * temperature))
+        kr = arrhenius_law(self.k_r0, self.E_kr, temperature)
+        kd = arrhenius_law(self.k_d0, self.E_kd, temperature)
         if isinstance(self.gas_pressure, GasSpecies):
             # the pressure is an unknown of the problem, living in an enclosure
             gas_pressure = self.gas_pressure.solution
         elif callable(self.gas_pressure):
             gas_pressure = self.gas_pressure(t=t)
         else:
-            gas_pressure = self.gas_pressure
+            gas_pressure = as_constant_on_domain_of(self.gas_pressure, temperature)
 
         # initialise with the concentration of the first reactant
         if self.reactant[0].concentration:

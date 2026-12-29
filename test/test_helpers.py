@@ -9,6 +9,7 @@ import ufl
 from dolfinx import default_scalar_type, fem
 
 import festim as F
+from festim.helpers import arrhenius_law, as_constant_on_domain_of
 
 test_mesh = F.Mesh1D(vertices=np.array([0.0, 1.0, 2.0, 3.0, 4.0]))
 x = ufl.SpatialCoordinate(test_mesh.mesh)
@@ -607,3 +608,45 @@ def test_meshtags_topology_wraps_cpp_topology():
 
     # TEST
     assert topology._cpp_object is mesh.topology._cpp_object
+
+
+@pytest.mark.parametrize("temperature", ["constant", "function", "expression"])
+def test_arrhenius_law_uses_constants(temperature):
+    """Test that the parameters given as plain numbers are made constants on the mesh of
+    the temperature, and that the value is right."""
+    T = {
+        "constant": fem.Constant(test_mesh.mesh, 500.0),
+        "function": fem.Function(fem.functionspace(test_mesh.mesh, ("P", 1))),
+        "expression": 2 * fem.Constant(test_mesh.mesh, 250.0),
+    }[temperature]
+    if temperature == "function":
+        T.x.array[:] = 500.0
+
+    law = arrhenius_law(2.0, 0.3, T)
+
+    values = {float(c) for c in ufl.algorithms.analysis.extract_constants(law)}
+    assert {2.0, 0.3} <= values
+    assert ufl.domain.extract_unique_domain(law) is test_mesh.mesh.ufl_domain()
+
+    volume = fem.assemble_scalar(fem.form(1.0 * ufl.dx(test_mesh.mesh)))
+    mean = fem.assemble_scalar(fem.form(law * ufl.dx(test_mesh.mesh))) / volume
+    assert np.isclose(mean, 2.0 * np.exp(-0.3 / (F.k_B * 500.0)))
+
+
+def test_arrhenius_law_with_numbers_only():
+    """Test that a number is returned when the temperature is one too."""
+    assert np.isclose(
+        float(arrhenius_law(2.0, 0.3, 500.0)), 2.0 * np.exp(-0.3 / (F.k_B * 500.0))
+    )
+
+
+def test_as_constant_on_domain_of_leaves_fenics_objects_unchanged():
+    """Test that only plain numbers are converted."""
+    T = fem.Constant(test_mesh.mesh, 500.0)
+
+    for given in [fem.Constant(test_mesh.mesh, 2.0), 1.0 + x[0]]:
+        assert as_constant_on_domain_of(given, T) is given
+
+    # nothing to take the mesh from
+    assert as_constant_on_domain_of(2.0, 500.0) == 2.0
+    assert as_constant_on_domain_of(2.0, ufl.as_ufl(500.0)) == 2.0
