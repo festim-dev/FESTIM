@@ -11,6 +11,8 @@ import numpy as np
 import ufl
 from dolfinx import fem
 
+from festim import k_B
+
 if TYPE_CHECKING:
     from festim.species import Species
     from festim.subdomain.volume_subdomain import VolumeSubdomain
@@ -104,6 +106,59 @@ def as_fenics_constant(
             "Value must be a float, an int, an array-like or a dolfinx.Constant, "
             f"not {type(value)}"
         )
+
+
+def as_constant_on_domain_of(
+    value: float | int | ufl.core.expr.Expr,
+    expression: float | ufl.core.expr.Expr,
+):
+    """Converts a plain number to a ``fem.Constant`` on the mesh of ``expression``.
+
+    A plain number in a form or a ``fem.Expression`` is written into the generated code,
+    so every new value is a new compilation. A ``fem.Constant`` is an argument of the
+    generated code, which is then compiled only once. Taking the mesh from an expression
+    that is already part of the integrand means that no other mesh is brought into it.
+
+    Args:
+        value: the value to convert. Anything but a plain number (eg. a
+            ``fem.Constant`` or a ufl expression) is returned unchanged.
+        expression: the expression to take the mesh from. If it has none (eg. it is a
+            number too), ``value`` is returned unchanged.
+
+    Returns:
+        The ``fem.Constant``, or ``value`` if there is nothing to convert
+    """
+    if not isinstance(value, float | int) or not isinstance(
+        expression, ufl.core.expr.Expr
+    ):
+        return value
+    domain = ufl.domain.extract_unique_domain(expression)
+    if domain is None:
+        return value
+    return fem.Constant(domain, dolfinx.default_scalar_type(value))
+
+
+def arrhenius_law(
+    pre_exponential_factor: float | ufl.core.expr.Expr,
+    activation_energy: float | ufl.core.expr.Expr,
+    temperature: float | ufl.core.expr.Expr,
+):
+    """Evaluates ``pre_exponential_factor * exp(-activation_energy / (k_B * T))``.
+
+    Parameters given as plain numbers are passed to the generated code as
+    ``fem.Constant`` objects, see :func:`as_constant_on_domain_of`.
+
+    Args:
+        pre_exponential_factor: the pre-exponential factor
+        activation_energy: the activation energy (eV)
+        temperature: the temperature (K)
+
+    Returns:
+        The value of the Arrhenius law, a ufl expression if ``temperature`` is one
+    """
+    prefactor = as_constant_on_domain_of(pre_exponential_factor, temperature)
+    energy = as_constant_on_domain_of(activation_energy, temperature)
+    return prefactor * ufl.exp(-energy / (k_B * temperature))
 
 
 def as_mapped_function(

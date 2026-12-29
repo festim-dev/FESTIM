@@ -8,7 +8,7 @@ import dolfinx
 import ufl
 from dolfinx import fem
 
-from festim import k_B as _k_B
+from festim.helpers import arrhenius_law
 from festim.reaction import ArrheniusReaction
 from festim.species import ImplicitSpecies, Species
 from festim.subdomain.volume_subdomain import VolumeSubdomain
@@ -504,13 +504,8 @@ class ReactionRateExport(CustomFieldExport):
         def expression(T, **kwargs):
             _reactant_names = [kwargs[name] for name in reactant_names]
             _product_names = [kwargs[name] for name in product_names]
-            k = reaction.k_0 * ufl.exp(-reaction.E_k / (_k_B * T))
-            if reaction.p_0 and reaction.E_p:
-                p = reaction.p_0 * ufl.exp(-reaction.E_p / (_k_B * T))
-            elif reaction.p_0:
-                p = reaction.p_0
-            else:
-                p = 0.0
+            k = arrhenius_law(reaction.k_0, reaction.E_k, T)
+            p = arrhenius_law(reaction.p_0, reaction.E_p, T) if reaction.p_0 else 0.0
 
             forward = k * ufl.product(_reactant_names)
             backward = p * ufl.product(_product_names)

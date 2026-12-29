@@ -1,22 +1,11 @@
-import ufl
-from dolfinx import default_scalar_type, fem
-
-from festim import k_B
 from festim.boundary_conditions import FixedConcentrationBC
 from festim.enclosure.gas_species import GasSpecies
+from festim.helpers import arrhenius_law, as_constant_on_domain_of
 
 
 def henrys_law(T, H_0, E_H, pressure):
     """Applies the Henry's law to compute the concentration at the boundary."""
-    H = H_0 * ufl.exp(-E_H / k_B / T)
-    value = H * pressure
-    if isinstance(value, float) and isinstance(T, ufl.core.expr.Expr):
-        # with E_H = 0 and a constant pressure, ufl simplifies the value to a float,
-        # which cannot be interpolated, so it is made a constant on the mesh of T
-        value = fem.Constant(
-            ufl.domain.extract_unique_domain(T), default_scalar_type(value)
-        )
-    return value
+    return arrhenius_law(H_0, E_H, T) * as_constant_on_domain_of(pressure, T)
 
 
 class HenrysBC(FixedConcentrationBC):
@@ -71,8 +60,6 @@ class HenrysBC(FixedConcentrationBC):
     def __init__(
         self, subdomain, H_0, E_H, pressure, species, enforce_weakly=False, penalty=None
     ) -> None:
-        # TODO find a way to have H_0 and E_H as fem.Constant
-        # maybe in create_value()
         self.H_0 = H_0
         self.E_H = E_H
         self.pressure = pressure

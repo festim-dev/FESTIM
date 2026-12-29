@@ -6,8 +6,7 @@ from operator import mul
 import ufl
 from dolfinx import fem
 
-from festim import k_B
-from festim.helpers import Value
+from festim.helpers import Value, arrhenius_law
 from festim.source import ParticleSource
 from festim.species import ImplicitSpecies, Species
 from festim.subdomain.volume_subdomain import VolumeSubdomain
@@ -650,9 +649,7 @@ class ArrheniusReaction(GenericReaction):
     @property
     def forward_rate(self):
         if self._forward_rate is None:
-            self._forward_rate = Value(
-                lambda T: self.k_0 * ufl.exp(-self.E_k / (k_B * T))
-            )
+            self._forward_rate = Value(lambda T: arrhenius_law(self.k_0, self.E_k, T))
         return self._forward_rate
 
     @forward_rate.setter
@@ -664,11 +661,7 @@ class ArrheniusReaction(GenericReaction):
         if self._backward_rate is None:
             if self.product:
                 self._backward_rate = Value(
-                    lambda T: (
-                        self.p_0 * ufl.exp(-self.E_p / (k_B * T))
-                        if self.E_p
-                        else self.p_0
-                    )
+                    lambda T: arrhenius_law(self.p_0, self.E_p, T)
                 )
             else:
                 # no product means no backward rate (a Value wrapping None)
