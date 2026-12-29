@@ -244,6 +244,8 @@ class HydrogenTransportProblem(problem.ProblemBase):
         self._species_to_D_global = None
         self._species_to_D_global_expr = None
         self._surface_to_volume = None
+        # species and reactions created from the traps by the last call to initialise()
+        self._generated_from_traps = []
 
     @property
     def advection_terms(self):
@@ -384,6 +386,9 @@ class HydrogenTransportProblem(problem.ProblemBase):
                 "festim.HydrogenTransportProblemDiscontinuous instead, which solves a "
                 "blocked system the enclosure pressures can be added to."
             )
+        # cached by a previous call, possibly for another mesh or other subdomains
+        self._surface_to_volume = None
+
         self.create_species_from_traps()
         self.define_function_spaces(element_degree=self.settings.element_degree)
         self.define_meshtags_and_measures()
@@ -424,10 +429,21 @@ class HydrogenTransportProblem(problem.ProblemBase):
     def create_species_from_traps(self):
         """Generate a species and reaction per trap defined in self.traps."""
 
+        # forget the ones of a previous call, or the traps would be counted twice
+        for species, reaction in self._generated_from_traps:
+            if species in self.species:
+                self.species.remove(species)
+            if reaction in self.reactions:
+                self.reactions.remove(reaction)
+        self._generated_from_traps = []
+
         for trap in self.traps:
             trap.create_species_and_reaction()
             self.species.append(trap.trapped_concentration)
             self.reactions.append(trap.reaction)
+            self._generated_from_traps.append(
+                (trap.trapped_concentration, trap.reaction)
+            )
 
     def define_temperature(self):
         """Sets the value of temperature_fenics_value.
@@ -438,6 +454,9 @@ class HydrogenTransportProblem(problem.ProblemBase):
         from the Expression (stored in self.temperature_fenics_value). Raise a
         ValueError if temperature is None.
         """
+
+        # may live on the mesh of a previous call to initialise()
+        self._temperature_as_function = None
         # check if temperature is None
         if self.temperature is None:
             raise ValueError("the temperature attribute needs to be defined")
@@ -1439,6 +1458,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
         self.interfaces = interfaces or []
         self.enclosures = enclosures or []
         self.surface_to_volume = {}
+        # the mapping created by the last call to initialise(), as opposed to a mapping
+        # given by the user
+        self._generated_surface_to_volume = None
         self.subdomain_to_species = {}  # maps subdomain to species defined in it
         self.subdomain_to_V_CG1 = {}
         self._total_volume = None
@@ -1510,7 +1532,10 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                 raise TypeError("subdomains attribute in Species should be list")
 
         self.define_meshtags_and_measures()
-        if self.surface_to_volume:
+        if (
+            self.surface_to_volume
+            and self.surface_to_volume is not self._generated_surface_to_volume
+        ):
             # tell users that this is no longer required
             warnings.warn(
                 f"The surface_to_volume attribute of the {self.__class__.__name__}"
@@ -1533,6 +1558,7 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                 surface_subdomains=self.facet_surface_subdomains,
                 comm=self.mesh.mesh.comm,
             )
+            self._generated_surface_to_volume = self.surface_to_volume
 
         # a manifold may sit on the boundary of the domain (one adjacent volume), on an
         # interface (two), or thread a polycrystal of one subdomain per grain (as many

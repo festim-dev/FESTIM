@@ -59,6 +59,10 @@ class ProblemBase:
         self.function_space = None
         self.facet_meshtags = None
         self.volume_meshtags = None
+        # the meshtags created by the last call to initialise(), as opposed to
+        # meshtags given by the user
+        self._generated_facet_meshtags = None
+        self._generated_volume_meshtags = None
         self.formulation = None
         self.bc_forms = []
         self.show_progress_bar = True
@@ -147,7 +151,15 @@ class ProblemBase:
 
     def define_meshtags_and_measures(self):
         """Defines the facet and volume meshtags of the model which are used to define
-        the measures fo the model, dx and ds."""
+        the measures fo the model, dx and ds.
+
+        Meshtags given by the user are kept. Meshtags created by a previous call are
+        created again, because the mesh or the subdomains may have changed since."""
+
+        if self.facet_meshtags is self._generated_facet_meshtags:
+            self.facet_meshtags = None
+        if self.volume_meshtags is self._generated_volume_meshtags:
+            self.volume_meshtags = None
 
         # auto-generated surfaces (e.g. VolumeSubdomain1D.left/right) carry id=None:
         # allocate ids above every declared id so that they cannot clash with
@@ -182,6 +194,8 @@ class ProblemBase:
                 # if self has attribute interfaces pass it
                 interfaces=getattr(self, "interfaces", None),
             )
+            self._generated_facet_meshtags = self.facet_meshtags
+            self._generated_volume_meshtags = self.volume_meshtags
 
         # check volume ids are unique
         vol_ids = [vol.id for vol in self.volume_subdomains]
@@ -223,6 +237,8 @@ class ProblemBase:
 
     def define_boundary_conditions(self):
         """Defines the dirichlet boundary conditions of the model."""
+        # forget the forms of a previous call to initialise()
+        self.bc_forms = []
         for bc in self.boundary_conditions:
             if isinstance(bc, F.DirichletBCBase):
                 if getattr(bc, "_gas_species", None) is not None:
