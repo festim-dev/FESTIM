@@ -12,6 +12,23 @@ adds :math:`c\mathbf{v}\cdot\mathbf{n}`. Positive values leave the domain.
 See :ref:`anisotropic_diffusion` for an example and the distinction between this
 physical flux and a weak Dirichlet boundary's numerical flux.
 
+Values at a point
+-----------------
+
+:class:`~festim.exports.PointValue` gives the value of a species concentration at a
+point, for instance to compare with a local measurement:
+
+.. code-block:: python
+
+    probe = F.PointValue(field=H, volume=my_volume, x0=[1e-3, 2e-3], filename="probe.csv")
+    my_model.exports = [probe]
+
+``x0`` has one coordinate for each dimension of the mesh (a single number in 1D) and
+does not have to be a vertex of the mesh. On the interface between two volumes the
+concentration can have two values, and ``volume`` sets the side it is taken from. A
+point outside of ``volume`` raises an error when the model is initialised. After the
+run, the times and values are in ``probe.t`` and ``probe.data``.
+
 Exporting fields
 ----------------
 
