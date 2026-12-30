@@ -620,8 +620,13 @@ class HydrogenTransportProblem(problem.ProblemBase):
                     field=export.field,
                     volume=self.volume_subdomain_of_surface(export.surface),
                 )
-            if isinstance(export, exports.MaximumVolume | exports.MinimumVolume):
+            if isinstance(
+                export,
+                exports.MaximumVolume | exports.MinimumVolume | exports.PointValue,
+            ):
                 export.volume_meshtags = self.volume_meshtags
+            if isinstance(export, exports.PointValue):
+                export.find_cell()
             if isinstance(export, exports.MaximumSurface | exports.MinimumSurface):
                 export.facet_meshtags = self.facet_meshtags
 
@@ -3425,17 +3430,18 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                         mesh=mesh,
                     )
 
-            # the extrema exports read the solution on the submesh of the volume
-            # subdomain their location belongs to, so give them that volume and the
-            # meshtags of the parent mesh, then check the species is defined there
-            is_extremum = isinstance(
+            # the extrema and point exports read the solution on the submesh of the
+            # volume subdomain their location belongs to, so give them that volume and
+            # the meshtags of the parent mesh, then check the species is defined there
+            reads_submesh_solution = isinstance(
                 export,
                 exports.MaximumVolume
                 | exports.MinimumVolume
                 | exports.MaximumSurface
-                | exports.MinimumSurface,
+                | exports.MinimumSurface
+                | exports.PointValue,
             )
-            if is_extremum:
+            if reads_submesh_solution:
                 if isinstance(export, exports.SurfaceQuantity):
                     export.facet_meshtags = self.facet_meshtags
                     export.volume = self.surface_to_volume[export.surface]
@@ -3452,6 +3458,9 @@ class HydrogenTransportProblemDiscontinuous(HydrogenTransportProblem):
                         f"{export.field.name} is not defined in the volume subdomain "
                         f"{export.volume.id} that {location} belongs to"
                     )
+
+            if isinstance(export, exports.PointValue):
+                export.find_cell()
 
             # reset the data and time for SurfaceQuantity and VolumeQuantity
             if isinstance(export, exports.DerivedQuantity):
