@@ -295,6 +295,11 @@ def test_triple_junction_feeds_every_grain_through_one_network():
     )
     assert np.isclose(length, 1.5)
 
+    # Each facet exchanges with two grains but carries manifold transport once.
+    measure = model.subdomain_measure(network)
+    area = dolfinx.fem.assemble_scalar(dolfinx.fem.form(1.0 * measure))
+    assert np.isclose(area, length)
+
     model.run()
 
     for spe, grain in zip(species, grains, strict=True):

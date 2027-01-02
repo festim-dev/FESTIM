@@ -3,9 +3,11 @@
 from mpi4py import MPI
 
 import dolfinx
+import ffcx
 import numpy as np
 import pytest
 import ufl
+from packaging.version import Version
 from scifem import assemble_scalar
 
 import festim as F
@@ -248,6 +250,29 @@ def build_manifold_model(surfaces, species_on=None):
     return model, omega, gamma, H_gam
 
 
+@pytest.mark.parametrize(
+    "height, integral_type", [(1.0, "exterior_facet"), (0.5, "interior_facet")]
+)
+def test_manifold_diffusion_assembly(height, integral_type):
+    """Tangential diffusion alone should need no extra assembly group on FFCx 0.12."""
+    model, _, gamma, _ = build_manifold_model([])
+    gamma.locator = lambda x: np.isclose(x[1], height)
+    model.initialise()
+
+    if Version(ffcx.__version__) >= Version("0.12.0"):
+        assert len(model.form_groups) == len(model.J_groups) == 1
+        assert gamma.F_submesh is None
+        (integral,) = gamma.F.integrals()
+        assert integral.ufl_domain() == model.mesh.mesh.ufl_domain()
+        assert integral.integral_type() == integral_type
+        assert integral.subdomain_id() == gamma.id
+    else:
+        assert len(model.form_groups) == len(model.J_groups) == 2
+        (integral,) = gamma.F_submesh.integrals()
+        assert integral.ufl_domain() == gamma.submesh.ufl_domain()
+        assert integral.integral_type() == "cell"
+
+
 def test_manifold_boundary_is_not_tagged_and_shares_no_id_namespace():
     """A codim-2 surface carries no facet tag, so its id cannot clash with a manifold's
     and it must not appear in the facet meshtags."""
@@ -345,10 +370,8 @@ def test_manifold_boundary_with_ambiguous_species_raises():
 def test_manifold_time_constants_live_on_the_submesh_and_track():
     """``t``, ``dt`` and a constant ``T`` are mirrored onto a manifold's submesh.
 
-    A manifold's self terms are integrated over its submesh, and a ``fem.Constant``
-    bound to the parent mesh cannot appear in such an integral -- FFCx fails with an
-    ``UnboundLocalError`` that says nothing about the cause. The mirrors are only
-    correct if they follow the values they mirror, which is what one step checks.
+    Legacy submesh integrals require these mirrors. On either assembly path they
+    must follow the parent values as time advances.
     """
     mesh = unit_square()
     omega = F.VolumeSubdomain(
@@ -397,7 +420,7 @@ def test_manifold_time_constants_live_on_the_submesh_and_track():
     assert float(gamma.sub_T) == float(model.temperature_fenics)
 
 
-def test_manifold_gradient_uses_the_submesh_measure():
+def test_tangential_gradient_on_tilted_manifold():
     """The measure chosen for gradient terms must give the tangential gradient.
 
     For ``g(X) = a.X`` the tangential gradient is exactly ``a - (a.n) n`` on any
@@ -432,14 +455,22 @@ def test_manifold_gradient_uses_the_submesh_measure():
     a = dolfinx.fem.Constant(mesh, a_np)
     normal = ufl.FacetNormal(mesh)
     ds = ufl.Measure("ds", domain=mesh, subdomain_data=ft)
-    reference = dolfinx.fem.assemble_scalar(
-        dolfinx.fem.form((ufl.dot(a, a) - ufl.dot(a, normal) ** 2) * ds(2))
-    )
+    tangential_norm_sq = ufl.dot(a, a) - ufl.dot(a, normal) ** 2
+    gradient_norm_sq = ufl.inner(ufl.grad(g), ufl.grad(g))
+    if Version(ffcx.__version__) >= Version("0.12.0"):
+        # Issue #1269: a parent field and a manifold gradient in one integral.
+        weight = dolfinx.fem.Function(dolfinx.fem.functionspace(mesh, ("Lagrange", 1)))
+        weight.interpolate(lambda x: 1.0 + x[1])
+        reference_form = weight * tangential_norm_sq * ds(2)
+        form = dolfinx.fem.form(
+            weight * gradient_norm_sq * ds(2), entity_maps=[gamma.cell_map]
+        )
+    else:
+        reference_form = tangential_norm_sq * ds(2)
+        form = dolfinx.fem.form(gradient_norm_sq * ufl.dx(domain=gamma.submesh))
 
-    dx_grad = ufl.Measure("dx", domain=gamma.submesh)
-    computed = dolfinx.fem.assemble_scalar(
-        dolfinx.fem.form(ufl.inner(ufl.grad(g), ufl.grad(g)) * dx_grad)
-    )
+    reference = dolfinx.fem.assemble_scalar(dolfinx.fem.form(reference_form))
+    computed = dolfinx.fem.assemble_scalar(form)
     assert np.isclose(computed, reference, rtol=1e-10)
 
 

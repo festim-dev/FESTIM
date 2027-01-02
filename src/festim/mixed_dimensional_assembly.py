@@ -1,13 +1,11 @@
 """Assembly of residuals and Jacobians spread over several integration domains.
 
-When a codim-1 (manifold) volume subdomain is present, its residual cannot be written
-as a single UFL form: the manifold gradient is only well defined on a measure whose
-domain is the submesh, while the terms coupling the manifold field to the bulk field
-must be integrated on the parent mesh (a bulk function cannot be resolved inside a
-codim-1 integral).  DOLFINx compiles one integration domain per form, so the residual
-is split into *groups* -- one blocked form list per integration domain -- and the
-groups are accumulated into the same PETSc vector and matrix through custom SNES
-callbacks.
+FFCx 0.12 can integrate tangential gradients alongside bulk exchange on the
+parent mesh. Older compilers need a separate manifold cell integral. Outflow
+at the boundary of a manifold still uses the submesh on all versions.
+
+DOLFINx compiles one integration domain per form. When both domains occur,
+custom SNES callbacks sum the two groups into the same PETSc vector and matrix.
 
 The callbacks mirror ``dolfinx.fem.petsc.assemble_residual`` and
 ``assemble_jacobian``, and are adapted from a script by Jørgen S. Dokken
