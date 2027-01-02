@@ -11,6 +11,7 @@ R = 8.314462618  # Gas constant J.mol-1.K-1
 k_B = 8.6173303e-5  # Boltzmann constant eV.K-1
 k_B_SI = 1.380649e-23  # Boltzmann constant J.K-1
 
+from . import solvers
 from .advection import AdvectionTerm, VelocityField
 from .boundary_conditions.dirichlet_bc import (
     DirichletBC,
